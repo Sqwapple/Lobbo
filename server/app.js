@@ -69,6 +69,8 @@ export async function startServer() {
       `<meta property="og:description" content="${escapeHtml(description)}">`,
       '<meta property="og:type" content="website">',
       `<meta property="og:url" content="${escapeHtml(config.publicUrl + ctx.path)}">`,
+      `<meta property="og:image" content="${escapeHtml(`${config.publicUrl}/og-image.png`)}">`,
+      `<meta property="og:image:alt" content="${escapeHtml(`${config.appName} logo`)}">`,
       '<meta name="twitter:card" content="summary">',
     ].join('\n    ');
     // Replacer functions, so "$&" in a group description is never treated as a pattern.
@@ -88,7 +90,11 @@ export async function startServer() {
       display: 'standalone',
       background_color: '#f3efe4',
       theme_color: '#f3efe4',
-      icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+      icons: [
+        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      ],
     });
   }
 

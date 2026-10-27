@@ -242,7 +242,11 @@ test('pages get link previews, and static files are served safely', async () => 
   assert.equal(page.status, 200);
   assert.match(page.data, /<meta property="og:title" content="Helldivers 2: Major Order · Lobbo">/);
   assert.match(page.data, /Bring \$&amp; anti-tank &lt;3/);
+  assert.match(page.data, /<meta property="og:image" content="http:\/\/127\.0\.0\.1\/og-image\.png">/);
   assert.doesNotMatch(page.data, /%TITLE%|%APP_NAME%|<!--META-->/);
+  assert.equal((await app.client().get('/og-image.png')).headers.get('content-type'), 'image/png');
+  const manifest = await app.client().get('/manifest.webmanifest');
+  assert.deepEqual(manifest.data.icons.map((i) => i.src), ['/favicon.svg', '/icon-192.png', '/icon-512.png']);
 
   const home = await app.client().get('/');
   assert.match(home.headers.get('content-security-policy'), /script-src 'self'/);
