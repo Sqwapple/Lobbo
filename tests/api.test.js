@@ -1,3 +1,4 @@
+import http from 'node:http';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp } from './helpers.js';
@@ -235,14 +236,25 @@ test('squad members get chat and notifications live', async () => {
   }
 });
 
+// fetch won't let a test choose the Host header, so this asks with plain http.
+const getWithHost = (host, path) =>
+  new Promise((resolve, reject) => {
+    http.get(`${app.url}${path}`, { headers: { Host: host } }, (res) => {
+      res.resume();
+      resolve({ status: res.statusCode, location: res.headers.location });
+    }).on('error', reject);
+  });
+
 test('with a main address set, pages on other addresses redirect there (but the API stays put)', async () => {
   const { config } = await import('../server/config.js');
   config.canonicalHost = 'lobbo.example'; // what PUBLIC_URL=https://lobbo.example gives in production
   try {
-    const page = await app.client().get('/players?q=nova');
-    assert.equal(page.status, 301);
-    assert.equal(page.headers.get('location'), `${config.publicUrl}/players?q=nova`);
-    assert.equal((await app.client().get('/api/health')).status, 200);
+    const moved = await getWithHost('old-name.onrender.com', '/players?q=nova');
+    assert.equal(moved.status, 301);
+    assert.equal(moved.location, `${config.publicUrl}/players?q=nova`);
+    assert.equal((await getWithHost('lobbo.example', '/')).status, 200);
+    assert.equal((await getWithHost('www.lobbo.example', '/')).status, 200, 'the www version is the same site, so no bouncing between the two');
+    assert.equal((await getWithHost('old-name.onrender.com', '/api/health')).status, 200);
   } finally {
     config.canonicalHost = '';
   }
