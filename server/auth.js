@@ -5,7 +5,7 @@ import { randomId, randomToken, hashToken, createSealer } from './lib/util.js';
 import { rateLimit } from './lib/ratelimit.js';
 import * as v from './validate.js';
 import * as discord from './discord.js';
-import { PLATFORMS, REGIONS, LANGUAGES, keys } from './catalog.js';
+import { PLATFORMS, REGIONS, LANGUAGES, INVITE_SETTINGS, keys } from './catalog.js';
 
 const SESSION_COOKIE = 'sid';
 const OAUTH_COOKIE = 'oauth';
@@ -15,12 +15,23 @@ const HOUR = 3600_000;
 const PLATFORM_KEYS = keys(PLATFORMS);
 const REGION_KEYS = keys(REGIONS);
 const LANGUAGE_KEYS = keys(LANGUAGES).filter((key) => key !== 'any');
+const INVITE_KEYS = keys(INVITE_SETTINGS);
 
 // Only allow redirects back into this site.
 const safeNext = (value) => {
   const next = String(value || '/');
   return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next.slice(0, 200) : '/';
 };
+
+// A first guess at where a new player plays, from the browser they signed up in.
+// Phones and tablets get no guess, since most people browse there and play elsewhere.
+function platformsFromAgent(ctx) {
+  const agent = ctx.req.headers['user-agent'] || '';
+  if (/Xbox/i.test(agent)) return ['series'];
+  if (/PlayStation/i.test(agent)) return ['ps'];
+  if (/Android|iPhone|iPad|Mobile/i.test(agent)) return [];
+  return ['pc'];
+}
 
 export function createAuth(store) {
   const db = store.data;
@@ -58,22 +69,24 @@ export function createAuth(store) {
     store.save();
   }
 
-  function createUser(fields) {
+  function createUser(ctx, fields) {
     const user = {
       id: randomId(12),
       createdAt: Date.now(),
       gamertag: null,
       discord: null,
       discordHandle: '',
-      platforms: ['series'],
+      platforms: platformsFromAgent(ctx),
       region: 'any',
       languages: ['en'],
       mic: true,
       adult: false,
       bio: '',
       autoShare: false,
+      invites: 'anyone',
       blocked: [],
       commends: {},
+      recent: [],
       ...fields,
     };
     db.users[user.id] = user;
@@ -91,7 +104,7 @@ export function createAuth(store) {
       store.save();
       return ctx.user;
     }
-    const user = createUser({ gamertag });
+    const user = createUser(ctx, { gamertag });
     startSession(ctx, user);
     return user;
   }
@@ -123,7 +136,7 @@ export function createAuth(store) {
       const profile = await discord.fetchOAuthUser(token.access_token);
       let user = findByDiscordId(profile.id);
       if (!user && ctx.user && !ctx.user.discord) user = ctx.user; // a guest linking Discord keeps their profile
-      if (!user) user = createUser({});
+      if (!user) user = createUser(ctx, {});
       if (user.banned) return fail('banned');
       user.discord = {
         id: profile.id,
@@ -188,6 +201,7 @@ export function createAuth(store) {
     if ('adult' in body) user.adult = v.flag(body.adult);
     if ('bio' in body) user.bio = v.text(body.bio, { field: 'Bio', max: 160 });
     if ('autoShare' in body) user.autoShare = v.flag(body.autoShare);
+    if ('invites' in body) user.invites = v.oneOf(body.invites, INVITE_KEYS, 'invite setting');
     store.save();
     return user;
   }
@@ -241,6 +255,7 @@ export function createAuth(store) {
       discordHandle: user.discordHandle || '',
       adult: user.adult,
       autoShare: user.autoShare,
+      invites: user.invites || 'anyone',
       blocked: user.blocked,
       blockedUsers: user.blocked.map((id) => publicUser(db.users[id])).filter(Boolean),
       needsProfile: !user.gamertag,

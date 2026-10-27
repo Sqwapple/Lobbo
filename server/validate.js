@@ -41,10 +41,11 @@ export function integer(value, { field, min, max }) {
 
 export const flag = (value) => value === true || value === 'true' || value === 1;
 
+// The name a player goes by (stored as `gamertag` from the app's Xbox-only days).
 export function gamertag(value) {
-  const tag = text(value, { field: 'Gamertag', max: 20, required: true });
+  const tag = text(value, { field: 'Player name', max: 20, required: true });
   if (!/^[\p{L}\p{N}][\p{L}\p{N} _.\-#]*$/u.test(tag)) {
-    throw new HttpError(400, 'Gamertags can use letters, numbers, spaces and . _ - #');
+    throw new HttpError(400, 'Player names can use letters, numbers, spaces and . _ - #');
   }
   return tag;
 }

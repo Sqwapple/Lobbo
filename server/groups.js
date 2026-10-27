@@ -1,4 +1,5 @@
-// LFG groups: the board, joining, approvals, launching, ready checks, chat and commends.
+// LFG groups: the board, joining, approvals, invites, launching, ready checks, chat and commends,
+// plus the player lists that grow out of them (recently played with, player search).
 import { config } from './config.js';
 import { HttpError } from './lib/http.js';
 import { randomId } from './lib/util.js';
@@ -18,7 +19,11 @@ const BOOST_COOLDOWN = DAY;
 const SUPPORTER_RECHECK = 10 * MINUTE;
 const MAX_ACTIVE = 8;
 const MAX_PENDING = 30;
+const MAX_INVITES = 20;
+const INVITE_TTL = 2 * HOUR;
 const CHAT_HISTORY = 200;
+const RECENT_LIMIT = 30;
+const SEARCH_LIMIT = 20;
 
 const PLATFORM_KEYS = keys(PLATFORMS);
 const REGION_KEYS = keys(REGIONS);
@@ -38,6 +43,7 @@ export function newGroupRecord(fields) {
     updatedAt: Date.now(),
     memberIds: [fields.hostId],
     pending: [],
+    invites: {},
     kicked: [],
     partyIds: [],
     chat: [],
@@ -100,11 +106,19 @@ export function createGroups({ store, hub, auth }) {
     };
   }
 
+  // Invites last a couple of hours, or until the group ends.
+  const inviteFor = (g, userId) => {
+    const invite = g.invites?.[userId];
+    return invite && !g.closedAt && Date.now() - invite.at < INVITE_TTL ? invite : null;
+  };
+  const invitedIds = (g) => Object.keys(g.invites || {}).filter((id) => inviteFor(g, id));
+
   function roleOf(g, userId) {
     if (!userId) return 'none';
     if (g.hostId === userId) return 'host';
     if (g.memberIds.includes(userId)) return 'member';
     if (g.pending.some((p) => p.userId === userId)) return 'pending';
+    if (inviteFor(g, userId)) return 'invited';
     if (g.closedAt && g.partyIds.includes(userId)) return 'alumni';
     return 'none';
   }
@@ -117,10 +131,17 @@ export function createGroups({ store, hub, auth }) {
       const request = g.pending.find((p) => p.userId === viewerId);
       detail.myRequest = { note: request.note, at: request.at };
     }
+    if (role === 'invited') {
+      const invite = inviteFor(g, viewerId);
+      detail.invite = { by: auth.publicUser(users[invite.by]), at: invite.at };
+    }
     if (role === 'host') {
       detail.pending = g.pending
         .map((p) => ({ user: auth.publicUser(users[p.userId]), note: p.note, at: p.at }))
         .filter((p) => p.user);
+      detail.invites = invitedIds(g)
+        .map((id) => ({ user: auth.publicUser(users[id]), at: g.invites[id].at }))
+        .filter((invite) => invite.user);
     }
     if (role === 'host' || role === 'member' || role === 'alumni') {
       detail.contacts = g.contacts;
@@ -153,7 +174,7 @@ export function createGroups({ store, hub, auth }) {
   }
 
   const audienceOf = (g) =>
-    new Set([...g.memberIds, ...g.pending.map((p) => p.userId), ...(g.closedAt ? g.partyIds : [])]);
+    new Set([...g.memberIds, ...g.pending.map((p) => p.userId), ...invitedIds(g), ...(g.closedAt ? g.partyIds : [])]);
   const chatAudienceOf = (g) => new Set([...g.memberIds, ...(g.closedAt ? g.partyIds : [])]);
 
   // ---- Live updates ----------------------------------------------------------
@@ -233,7 +254,7 @@ export function createGroups({ store, hub, auth }) {
   // ---- Helpers -------------------------------------------------------------
 
   function requireProfile(user) {
-    if (!user.gamertag) throw new HttpError(400, 'Add your gamertag to your profile first.');
+    if (!user.gamertag) throw new HttpError(400, 'Pick a player name in your profile first.');
   }
 
   function assertHost(g, user) {
@@ -337,7 +358,8 @@ export function createGroups({ store, hub, auth }) {
     if (activeGroupsOf(user.id).length >= MAX_ACTIVE) throw new HttpError(409, `You’re already in ${MAX_ACTIVE} groups. Leave one first.`);
     const note = v.text(body.note, { field: 'Note', max: 140 });
 
-    if (g.joinMode === 'approval' && g.hostId !== user.id) {
+    // An invite from the host skips the approval queue.
+    if (g.joinMode === 'approval' && g.hostId !== user.id && !inviteFor(g, user.id)) {
       if (g.pending.length >= MAX_PENDING) throw new HttpError(409, 'This group has lots of requests already. Try another one.');
       g.pending.push({ userId: user.id, note, at: Date.now() });
       notify(g.hostId, { kind: 'request', groupId: g.id, title: 'New join request', body: `${user.gamertag} wants to join your ${g.gameName} group.` });
@@ -352,7 +374,11 @@ export function createGroups({ store, hub, auth }) {
   function addMember(g, user) {
     g.memberIds.push(user.id);
     g.pending = g.pending.filter((p) => p.userId !== user.id);
-    if (g.launchedAt && !g.partyIds.includes(user.id)) g.partyIds.push(user.id);
+    if (g.invites) delete g.invites[user.id];
+    if (g.launchedAt) {
+      if (!g.partyIds.includes(user.id)) g.partyIds.push(user.id);
+      notePlayedTogether(g, [user.id]);
+    }
     system(g, `${user.gamertag} joined the group.`);
     if (user.autoShare) shareContact(g, user, { quiet: true });
     if (user.id !== g.hostId) {
@@ -390,6 +416,67 @@ export function createGroups({ store, hub, auth }) {
     if (g.pending.length === before) return;
     notify(userId, { kind: 'declined', groupId: g.id, title: 'Request not accepted', body: `The ${g.gameName} group went another way this time.` });
     publish(g, { dropped: [userId] });
+  }
+
+  // ---- Invites -----------------------------------------------------------------
+
+  // Why `host` can't invite `target`, or null if they can.
+  function inviteProblem(target, host) {
+    if (blockedEitherWay(target, host)) return 'You can’t invite this player.';
+    if (target.invites === 'off') return `${target.gamertag} isn’t taking invites right now.`;
+    if (target.invites === 'played' && !target.recent?.some((entry) => entry.id === host.id)) {
+      return `${target.gamertag} only takes invites from people they’ve played with.`;
+    }
+    return null;
+  }
+
+  // Drops invites that ran out. Returns who they were for, so their copy of the group can be removed.
+  function pruneInvites(g) {
+    const expired = Object.keys(g.invites || {}).filter((id) => !inviteFor(g, id));
+    for (const id of expired) delete g.invites[id];
+    return expired;
+  }
+
+  function invite(g, host, body) {
+    assertHost(g, host);
+    assertActive(g);
+    const target = users[String(body.userId || '')];
+    if (!target || target.banned) throw new HttpError(404, 'Player not found.');
+    if (g.memberIds.includes(target.id)) throw new HttpError(409, `${target.gamertag} is already in your group.`);
+    // They already asked to join, so an invite is a yes.
+    if (g.pending.some((p) => p.userId === target.id)) return accept(g, host, target.id);
+    if (g.memberIds.length >= g.size) throw new HttpError(409, 'Your group is full.');
+    const problem = inviteProblem(target, host);
+    if (problem) throw new HttpError(403, problem);
+    if (inviteFor(g, target.id)) throw new HttpError(409, `You already invited ${target.gamertag}.`);
+    if (invitedIds(g).length >= MAX_INVITES) throw new HttpError(409, 'You have lots of invites out already. Wait for a few replies first.');
+    rateLimit(`invite:${host.id}`, 15, 10 * MINUTE, 'You’ve sent a lot of invites. Try again in a few minutes.');
+    g.invites ||= {};
+    const expired = pruneInvites(g);
+    g.kicked = g.kicked.filter((id) => id !== target.id); // inviting someone back undoes a kick
+    g.invites[target.id] = { by: host.id, at: Date.now() };
+    notify(target.id, {
+      kind: 'invite',
+      groupId: g.id,
+      title: `${host.gamertag} invited you`,
+      body: `${g.gameName}: ${g.activity} (${g.memberIds.length}/${g.size})`,
+      important: true,
+    });
+    publish(g, { dropped: expired });
+  }
+
+  function cancelInvite(g, host, userId) {
+    assertHost(g, host);
+    if (!g.invites?.[userId]) return;
+    delete g.invites[userId];
+    publish(g, { dropped: [userId] });
+  }
+
+  function declineInvite(g, user) {
+    if (!inviteFor(g, user.id)) return;
+    delete g.invites[user.id];
+    notify(g.hostId, { kind: 'invite-declined', groupId: g.id, title: `${user.gamertag} can’t make it`, body: `They passed on your ${g.gameName} invite.` });
+    publish(g, { dropped: [user.id] });
   }
 
   function leave(g, user) {
@@ -441,7 +528,8 @@ export function createGroups({ store, hub, auth }) {
     if (!auto && g.memberIds.length < 2) throw new HttpError(400, 'You need at least 2 players to launch.');
     g.launchedAt = Date.now();
     g.partyIds = [...g.memberIds];
-    system(g, auto ? 'The group is full. Party launched! 🎮' : 'The host launched the party! 🎮');
+    notePlayedTogether(g, g.memberIds);
+    system(g, auto ? 'The group is full, so the party launched.' : 'The host launched the party.');
     const next = party.enabled ? 'Setting up your private Discord channel…' : 'Share your Discord in the group chat to link up.';
     for (const id of g.memberIds) {
       notify(id, { kind: 'launch', groupId: g.id, title: 'Party launched!', body: `${g.gameName}: ${next}`, important: true });
@@ -462,20 +550,21 @@ export function createGroups({ store, hub, auth }) {
 
   function close(g, reason, { dropped = [] } = {}) {
     if (g.closedAt) return;
-    const pendingIds = g.pending.map((p) => p.userId);
+    const waitingIds = [...g.pending.map((p) => p.userId), ...invitedIds(g)];
     g.closedAt = Date.now();
     g.closeReason = reason;
     g.pending = [];
+    g.invites = {};
     g.readyCheck = null;
     const messages = {
-      ended: 'The host ended the session. GG! 👋',
+      ended: 'The host ended the session. GG!',
       expired: 'This group expired.',
       empty: 'Everyone left, so the group closed.',
       banned: 'A moderator closed this group.',
     };
     system(g, messages[reason] || 'This group closed.');
     party.close(g).catch((err) => console.error('[party] close failed', err));
-    publish(g, { dropped: [...dropped, ...pendingIds] });
+    publish(g, { dropped: [...dropped, ...waitingIds] });
   }
 
   // ---- Ready checks ------------------------------------------------------------
@@ -500,7 +589,7 @@ export function createGroups({ store, hub, auth }) {
     check.responses[user.id] = v.flag(ready);
     if (g.memberIds.every((id) => check.responses[id] === true)) {
       check.doneAt = Date.now();
-      system(g, 'Everyone is ready! ✅');
+      system(g, 'Everyone is ready.');
     } else if (!check.responses[user.id]) {
       system(g, `${user.gamertag} isn’t ready yet.`);
     }
@@ -556,7 +645,7 @@ export function createGroups({ store, hub, auth }) {
     given[targetId] = kind;
     target.commends[kind] = (target.commends[kind] || 0) + 1;
     const label = COMMENDS.find(([key]) => key === kind)[1];
-    notify(targetId, { kind: 'commend', groupId: g.id, title: 'You got a commend! ⭐', body: `${user.gamertag}: ${label}` });
+    notify(targetId, { kind: 'commend', groupId: g.id, title: 'You got a commend', body: `${user.gamertag}: ${label}` });
     hub.toUser(targetId, 'me', auth.me(target));
     publish(g);
     refreshUser(target);
@@ -604,17 +693,91 @@ export function createGroups({ store, hub, auth }) {
   // Re-broadcast a player's groups after their name, avatar or reputation changes.
   function refreshUser(user) {
     for (const g of Object.values(groups)) {
-      if (!g.closedAt && (g.memberIds.includes(user.id) || g.pending.some((p) => p.userId === user.id))) publish(g);
+      if (!g.closedAt && (g.memberIds.includes(user.id) || g.pending.some((p) => p.userId === user.id) || inviteFor(g, user.id))) publish(g);
     }
+  }
+
+  // ---- Players -------------------------------------------------------------------
+
+  const playerCard = (user) => ({ ...auth.publicUser(user), online: hub.isOnline(user.id) });
+  const blockedEitherWay = (a, b) => Boolean(a.blocked?.includes(b.id) || b.blocked?.includes(a.id));
+
+  // Everyone in a launched party goes into each other's "recently played with" list, newest first.
+  function rememberTogether(g, userId, otherId) {
+    const user = users[userId];
+    if (!user) return;
+    const list = user.recent || [];
+    const previous = list.find((entry) => entry.id === otherId);
+    const entry = {
+      id: otherId,
+      at: Date.now(),
+      gameId: g.gameId,
+      gameName: g.gameName,
+      activity: g.activity,
+      groupId: g.id,
+      times: (previous?.times || 0) + (previous?.groupId === g.id ? 0 : 1),
+    };
+    user.recent = [entry, ...list.filter((e) => e.id !== otherId)].slice(0, RECENT_LIMIT);
+  }
+
+  function notePlayedTogether(g, newcomerIds) {
+    for (const id of newcomerIds) {
+      for (const other of g.memberIds) {
+        if (other === id) continue;
+        rememberTogether(g, id, other);
+        rememberTogether(g, other, id);
+      }
+    }
+  }
+
+  const togetherView = (entry) => ({
+    at: entry.at,
+    times: entry.times,
+    game: { id: entry.gameId, name: entry.gameName },
+    activity: entry.activity,
+    groupId: entry.groupId,
+  });
+
+  function recentFor(user) {
+    return (user.recent || [])
+      .filter((entry) => users[entry.id] && !users[entry.id].banned && !blockedEitherWay(user, users[entry.id]))
+      .map((entry) => ({ player: playerCard(users[entry.id]), ...togetherView(entry) }));
+  }
+
+  // Lower-case, without accents, spaces or symbols, so "nova strike" finds NovaStrike.
+  const searchKey = (text) => String(text).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+  function searchPlayers(viewer, query) {
+    const q = searchKey(v.text(query, { field: 'Search', max: 40 }));
+    if ([...q].length < 2) return [];
+    const found = [];
+    for (const user of Object.values(users)) {
+      // People who blocked you don't show up, but people you blocked do, so you can unblock them.
+      if (!user.gamertag || user.banned || (viewer && user.blocked?.includes(viewer.id))) continue;
+      const name = searchKey(user.gamertag);
+      const at = name.indexOf(q);
+      if (at >= 0) found.push({ card: playerCard(user), rank: name === q ? 0 : at === 0 ? 1 : 2 });
+    }
+    // Exact names first, then names that start with the search, then online players and reputation.
+    found.sort((a, b) =>
+      a.rank - b.rank ||
+      Number(b.card.online) - Number(a.card.online) ||
+      b.card.rep - a.card.rep ||
+      a.card.gamertag.localeCompare(b.card.gamertag));
+    return found.slice(0, SEARCH_LIMIT).map(({ card }) => card);
   }
 
   function profile(userId, viewer) {
     const user = users[userId];
     if (!user || user.banned) throw new HttpError(404, 'Player not found.');
+    const other = viewer && viewer.id !== user.id;
+    const together = other ? viewer.recent?.find((entry) => entry.id === user.id) : null;
     return {
-      user: auth.profileOf(user),
+      user: { ...auth.profileOf(user), online: hub.isOnline(user.id) },
       hosting: Object.values(groups).filter((g) => !g.closedAt && g.hostId === user.id).map(publicGroup),
       blockedByYou: Boolean(viewer?.blocked?.includes(user.id)),
+      playedWith: together ? togetherView(together) : null,
+      inviteProblem: other ? inviteProblem(user, viewer) : null,
     };
   }
 
@@ -658,7 +821,7 @@ export function createGroups({ store, hub, auth }) {
     }
     host.lastBoostAt = Date.now();
     g.boostedUntil = Date.now() + BOOST_LENGTH;
-    system(g, `${host.gamertag} boosted the group to the top of the board for an hour. ⚡`);
+    system(g, `${host.gamertag} boosted the group to the top of the board for an hour.`);
     hub.toUser(host.id, 'me', auth.me(host));
     publish(g);
   }
@@ -736,13 +899,15 @@ export function createGroups({ store, hub, auth }) {
       if (check && !check.doneAt && now >= check.expiresAt) {
         check.doneAt = now;
         const waiting = g.memberIds.filter((id) => check.responses[id] !== true).map((id) => users[id]?.gamertag).filter(Boolean);
-        system(g, waiting.length ? `Ready check ended. Not ready: ${waiting.join(', ')}.` : 'Everyone is ready! ✅');
+        system(g, waiting.length ? `Ready check ended. Not ready: ${waiting.join(', ')}.` : 'Everyone is ready.');
         publish(g);
       }
       if (g.boostedUntil && now >= g.boostedUntil) {
         g.boostedUntil = null;
         publish(g);
       }
+      const expired = pruneInvites(g);
+      if (expired.length) publish(g, { dropped: expired });
     }
     for (const [key, session] of Object.entries(store.data.sessions)) if (session.expiresAt < now) delete store.data.sessions[key];
     party.sweep(Object.values(groups));
@@ -767,6 +932,9 @@ export function createGroups({ store, hub, auth }) {
     join,
     accept,
     decline,
+    invite,
+    cancelInvite,
+    declineInvite,
     leave,
     kick,
     launchByHost,
@@ -781,6 +949,8 @@ export function createGroups({ store, hub, auth }) {
     ban,
     refreshUser,
     profile,
+    recentFor,
+    searchPlayers,
     quickMatch,
     retryDiscord: (g, user) => {
       if (!g.memberIds.includes(user.id)) throw new HttpError(403, 'Join the group first.');

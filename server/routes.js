@@ -87,6 +87,14 @@ export function registerRoutes(router, { store, auth, groups }) {
     return { me: auth.me(user) };
   });
 
+  // "Recently played with": everyone the player was in a launched party with.
+  router.get('/api/me/recent', (ctx) => ({ players: groups.recentFor(signedIn(ctx)) }));
+
+  router.get('/api/players', (ctx) => {
+    rateLimit(`search:${ctx.ip}`, 90, 60_000, 'Slow down a little, you’re searching very fast.');
+    return { players: groups.searchPlayers(ctx.user, ctx.query.get('q') || '') };
+  });
+
   router.get('/api/users/:id', (ctx) => groups.profile(ctx.params.id, ctx.user));
 
   router.post('/api/users/:id/block', (ctx) => {
@@ -122,6 +130,9 @@ export function registerRoutes(router, { store, auth, groups }) {
   router.post('/api/groups/:id/leave', groupAction((g, user) => groups.leave(g, user)));
   router.post('/api/groups/:id/requests/:userId/accept', groupAction((g, user, ctx) => groups.accept(g, user, ctx.params.userId)));
   router.post('/api/groups/:id/requests/:userId/decline', groupAction((g, user, ctx) => groups.decline(g, user, ctx.params.userId)));
+  router.post('/api/groups/:id/invite', groupAction((g, user, ctx) => groups.invite(g, user, ctx.body)));
+  router.post('/api/groups/:id/invite/decline', groupAction((g, user) => groups.declineInvite(g, user)));
+  router.post('/api/groups/:id/invites/:userId/cancel', groupAction((g, user, ctx) => groups.cancelInvite(g, user, ctx.params.userId)));
   router.post('/api/groups/:id/members/:userId/kick', groupAction((g, user, ctx) => groups.kick(g, user, ctx.params.userId)));
   router.post('/api/groups/:id/launch', groupAction((g, user) => groups.launchByHost(g, user)));
   router.post('/api/groups/:id/end', groupAction((g, user) => groups.end(g, user)));

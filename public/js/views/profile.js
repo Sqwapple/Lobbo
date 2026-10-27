@@ -17,7 +17,7 @@ function notifyHtml() {
   else if (Notification.permission === 'granted') body = html`<p class="ok">${icon('check')}Browser notifications are on.</p>`;
   else if (Notification.permission === 'denied') body = html`<p class="muted">Notifications are blocked for this site. Allow them in your browser’s site settings.</p>`;
   else body = html`<button type="button" class="btn btn-ghost" data-action="enable-notifications">${icon('bell')}Turn on browser notifications</button>`;
-  return html`<h2 class="panel-title">${icon('bell')}Notifications</h2><p class="muted">Get pinged when someone wants to join, the host lets you in, or a ready check starts.</p>${body}`;
+  return html`<h2 class="panel-title">${icon('bell')}Notifications</h2><p class="muted">Get pinged when someone wants to join, the host lets you in, you’re invited, or a ready check starts.</p>${body}`;
 }
 
 export function profileView(main) {
@@ -39,7 +39,7 @@ export function profileView(main) {
     return html`${avatar(m, 'xl')}
       <div class="profile-text">
         <h1>${m.gamertag}${m.supporter ? supporterBadge() : ''}${m.verified ? verifiedBadge() : ''}</h1>
-        <p class="muted">${m.verified ? 'Discord linked' : 'Guest profile'} · Joined ${monthYear(m.createdAt)} · ${icon('star')} ${m.rep} commend${m.rep === 1 ? '' : 's'}</p>
+        <p class="profile-meta"><span>${m.verified ? 'Discord linked' : 'Guest profile'}</span><span>Joined ${monthYear(m.createdAt)}</span><span>${m.rep} commend${m.rep === 1 ? '' : 's'}</span></p>
         ${playerFacts(m)}
       </div>
       <a class="btn btn-ghost btn-sm" href="/u/${m.id}">View public profile</a>`;
@@ -89,13 +89,16 @@ export function profileView(main) {
     <form class="panel stack" id="p-form" novalidate>
       <h2 class="panel-title">${icon('user')}Player card</h2>
       <div class="grid-2">
-        <label class="field"><span>Gamertag</span><input name="gamertag" maxlength="20" required spellcheck="false" value="${me.gamertag}"></label>
+        <label class="field"><span>Player name</span><input name="gamertag" maxlength="20" required spellcheck="false" value="${me.gamertag}"></label>
         <label class="field"><span>Discord username ${me.discord ? html`<em>(from your linked account)</em>` : html`<em>(optional)</em>`}</span>
           <input name="discordHandle" maxlength="37" spellcheck="false" autocomplete="off" placeholder="e.g. chief_117" value="${me.discord ? me.discord.username : me.discordHandle}" ${me.discord ? 'disabled' : ''}></label>
       </div>
       <div class="field"><span>Platforms</span><div class="chips" id="p-platforms"></div></div>
       <div class="field"><span>Languages <em>(up to 3)</em></span><div class="chips" id="p-languages"></div></div>
-      <label class="field"><span>Region</span><select name="region">${options(state.catalog.regions, me.region)}</select></label>
+      <div class="grid-2">
+        <label class="field"><span>Region</span><select name="region">${options(state.catalog.regions, me.region)}</select></label>
+        <label class="field"><span>Who can invite you to groups</span><select name="invites">${options(state.catalog.inviteSettings, me.invites)}</select></label>
+      </div>
       <label class="field"><span>Bio <em>(optional)</em></span><textarea name="bio" maxlength="160" rows="2" placeholder="Mains, ranks, what you’re into">${me.bio}</textarea></label>
       <div class="switches">
         ${switchRow('mic', 'I play with a mic', 'Shown on your player card', me.mic)}
@@ -154,6 +157,7 @@ export function profileView(main) {
       mic: f.mic.checked,
       adult: f.adult.checked,
       autoShare: f.autoShare.checked,
+      invites: f.invites.value,
     };
     if (!state.me.discord) body.discordHandle = f.discordHandle.value;
     const button = form.querySelector('button[type="submit"]');

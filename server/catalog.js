@@ -40,16 +40,35 @@ export const GAMES = [
   game('phasmophobia', 'Phasmophobia', 'PH', '#4b5563', [['Ghost hunting', 4], ['Nightmare / Insanity', 4], ['Challenge mode', 4]]),
   game('grounded-2', 'Grounded 2', 'G2', '#65a30d', [['Co-op survival', 4], ['Boss fights', 4]]),
   game('warframe', 'Warframe', 'WF', '#475569', [['Missions', 4], ['Steel Path', 4], ['Eidolon hunts', 4]]),
+  game('counter-strike-2', 'Counter-Strike 2', 'CS2', '#d98a1e', [['Premier', 5], ['Competitive', 5], ['Wingman', 2], ['FACEIT', 5], ['Casual', 5]]),
+  game('valorant', 'Valorant', 'VAL', '#ff4655', [['Competitive', 5], ['Unrated', 5], ['Premier', 5], ['Swiftplay', 5]]),
+  game('league-of-legends', 'League of Legends', 'LoL', '#1f8bb5', [['Ranked Solo/Duo', 2], ['Ranked Flex', 5], ['Normal Draft', 5], ['ARAM', 5], ['Arena', 2], ['Clash', 5]]),
+  game('dota-2', 'Dota 2', 'DOTA', '#b3332b', [['Ranked', 5], ['Unranked', 5], ['Turbo', 5], ['Battle Cup', 5]]),
+  game('rust', 'Rust', 'RU', '#c4472c', [['Duo', 2], ['Trio', 3], ['Quad', 4], ['Big group', 8]]),
+  game('path-of-exile-2', 'Path of Exile 2', 'PoE', '#9a6a2e', [['Mapping', 6], ['Boss kills', 6], ['Campaign', 2], ['Trials', 6]]),
+  game('escape-from-tarkov', 'Escape from Tarkov', 'EFT', '#77783a', [['Raids', 5], ['Quests', 3], ['Labs', 5], ['Arena', 3]]),
+  game('pubg', 'PUBG: Battlegrounds', 'PUBG', '#e09a12', [['Squads', 4], ['Duos', 2], ['Ranked', 4]]),
+  game('deadlock', 'Deadlock', 'DL', '#8c6a43', [['Match', 6], ['Duo queue', 2]]),
+  game('the-finals', 'The Finals', 'TF', '#d42a45', [['Ranked', 3], ['World Tour', 3], ['Quick Cash', 3], ['Power Shift', 5]]),
+  game('world-of-warcraft', 'World of Warcraft', 'WoW', '#2a6cc0', [['Mythic+', 5], ['Raid', 10], ['Delves', 5], ['Arena 3v3', 3], ['Leveling', 5]]),
+  game('final-fantasy-xiv', 'Final Fantasy XIV', 'XIV', '#5462c4', [['Dungeons', 4], ['Trials', 8], ['Savage raid', 8], ['Treasure maps', 8]]),
+  game('lethal-company', 'Lethal Company', 'LC', '#c0392b', [['Moon runs', 4], ['Quota grind', 4]]),
+  game('repo', 'R.E.P.O.', 'REPO', '#d9a21b', [['Extraction runs', 6]]),
+  game('peak', 'PEAK', 'PK', '#3f9a54', [['Climb', 4]]),
+  game('valheim', 'Valheim', 'VH', '#6b7a35', [['Co-op world', 4], ['Boss fights', 4], ['Building', 4]]),
+  game('palworld', 'Palworld', 'PAL', '#2f9bd6', [['Co-op', 4], ['Raids', 4]]),
   game('other', 'Other game', '?', '#52525b', [['Anything', 4]]),
 ];
 
 export const GAME_MAP = Object.fromEntries(GAMES.map((g) => [g.id, g]));
 
 export const PLATFORMS = [
-  ['series', 'Xbox Series X|S'],
-  ['one', 'Xbox One'],
   ['pc', 'PC'],
   ['ps', 'PlayStation'],
+  ['series', 'Xbox Series X|S'],
+  ['one', 'Xbox One'],
+  ['switch', 'Nintendo Switch'],
+  ['mobile', 'Mobile'],
   ['cloud', 'Cloud gaming'],
 ];
 
@@ -101,12 +120,13 @@ export const TAGS = [
   'Completionist', 'Late night', 'No toxicity', 'Strategy', 'Funny', 'Roleplay', 'Speedrun', 'Beginner friendly',
 ];
 
+// The third value is the icon the web app shows next to each commend.
 export const COMMENDS = [
-  ['teammate', 'Great teammate', '🤝'],
-  ['comms', 'Good comms', '🎙️'],
-  ['skilled', 'Skilled', '🎯'],
-  ['friendly', 'Friendly', '😄'],
-  ['leader', 'Good leader', '🧭'],
+  ['teammate', 'Great teammate', 'users'],
+  ['comms', 'Good comms', 'mic'],
+  ['skilled', 'Skilled', 'target'],
+  ['friendly', 'Friendly', 'smile'],
+  ['leader', 'Good leader', 'compass'],
 ];
 
 export const REPORT_REASONS = [
@@ -116,6 +136,13 @@ export const REPORT_REASONS = [
   ['griefing', 'Griefing or no-show'],
   ['underage', 'Underage in an 18+ group'],
   ['other', 'Something else'],
+];
+
+// Who may invite a player to their group.
+export const INVITE_SETTINGS = [
+  ['anyone', 'Anyone'],
+  ['played', 'Only people I’ve played with'],
+  ['off', 'Nobody'],
 ];
 
 export const keys = (list) => list.map(([key]) => key);
@@ -129,4 +156,5 @@ export const CATALOG = {
   tags: TAGS,
   commends: COMMENDS,
   reportReasons: REPORT_REASONS,
+  inviteSettings: INVITE_SETTINGS,
 };

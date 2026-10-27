@@ -25,14 +25,14 @@ export const state = {
   catalog: { games: [], platforms: [], regions: [], languages: [], skills: [], tags: [], commends: [], reportReasons: [] },
   games: new Map(),
   groups: new Map(), // every group on the board (public view)
-  details: new Map(), // groups I host, joined or asked to join (private view)
+  details: new Map(), // groups I host, joined, asked to join or was invited to (private view)
   stats: { online: 0, openGroups: 0, openSlots: 0, partiesToday: 0 },
   connection: 'connecting',
   everConnected: false,
   ready: false,
 };
 
-const PARTICIPANT = ['host', 'member', 'pending', 'alumni'];
+const PARTICIPANT = ['host', 'member', 'pending', 'invited', 'alumni'];
 
 export async function bootstrap() {
   const data = await api('/bootstrap');

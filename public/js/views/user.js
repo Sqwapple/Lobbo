@@ -1,21 +1,21 @@
-// A player's public profile: reputation, what they're hosting, block and report.
+// A player's public profile: reputation, what they're hosting, invite, block and report.
 import { html } from '../html.js';
 import { icon } from '../icons.js';
 import { api } from '../api.js';
 import { state, setMe } from '../store.js';
 import { registerActions } from '../actions.js';
-import { monthYear } from '../format.js';
+import { monthYear, ago } from '../format.js';
 import { setTitle, avatar, verifiedBadge, supporterBadge, groupCard, label, toast, busy } from '../ui.js';
 import { confirmDialog } from '../dialogs.js';
 
 let current = null;
 
 export function commendsHtml(commends = {}) {
-  const list = state.catalog.commends.map(([key, text, emoji]) => ({ key, text, emoji, count: commends[key] || 0 }));
+  const list = state.catalog.commends.map(([key, text, iconName]) => ({ key, text, iconName, count: commends[key] || 0 }));
   const top = Math.max(0, ...list.map((c) => c.count));
   if (!top) return html`<p class="muted">No commends yet. Squadmates give them after playing together.</p>`;
   return html`<ul class="commend-list">${list.map((c) => html`<li>
-    <span class="commend-emoji" aria-hidden="true">${c.emoji}</span>
+    <span class="commend-icon" aria-hidden="true">${icon(c.iconName)}</span>
     <span class="commend-name">${c.text}</span>
     <span class="commend-bar"><span style="width:${Math.round((c.count / top) * 100)}%"></span></span>
     <strong>${c.count}</strong>
@@ -46,27 +46,34 @@ export function userView(main, [id]) {
     }
   }
 
-  function render({ user, hosting, blockedByYou }) {
+  function render({ user, hosting, blockedByYou, playedWith, inviteProblem }) {
     setTitle(user.gamertag);
     const isMe = state.me?.id === user.id;
     main.innerHTML = String(html`<section class="page narrow">
-      <a class="back" href="/">${icon('back')}All groups</a>
+      <a class="back" href="/players">${icon('back')}Players</a>
       <div class="panel profile-card">
         ${avatar(user, 'xl')}
         <div class="profile-text">
           <h1>${user.gamertag}${user.supporter ? supporterBadge() : ''}${user.verified ? verifiedBadge() : ''}</h1>
-          <p class="muted">${user.verified ? 'Discord linked' : 'Guest player'} · Joined ${monthYear(user.createdAt)} · ${icon('star')} ${user.rep} commend${user.rep === 1 ? '' : 's'}</p>
+          <p class="profile-meta">${user.online ? html`<span class="online-text">Online now</span>` : ''}<span>${user.verified ? 'Discord linked' : 'Guest player'}</span><span>Joined ${monthYear(user.createdAt)}</span><span>${user.rep} commend${user.rep === 1 ? '' : 's'}</span></p>
           ${user.bio ? html`<p class="bio">${user.bio}</p>` : ''}
           ${playerFacts(user)}
         </div>
         <div class="profile-actions">
           ${isMe
             ? html`<a class="btn btn-ghost" href="/profile">${icon('edit')}Edit profile</a>`
-            : html`<button type="button" class="btn btn-ghost btn-sm" data-action="copy" data-copy="${user.gamertag}" data-what="Gamertag">${icon('copy')}Copy gamertag</button>
+            : html`${state.me && !blockedByYou
+                ? html`<button type="button" class="btn btn-primary btn-sm" data-action="invite-player" data-user="${user.id}" data-name="${user.gamertag}" ${inviteProblem ? html`disabled title="${inviteProblem}"` : ''}>${icon('user-plus')}Invite</button>`
+                : ''}
+              <button type="button" class="btn btn-ghost btn-sm" data-action="copy" data-copy="${user.gamertag}" data-what="Player name">${icon('copy')}Copy name</button>
               ${state.me ? html`<button type="button" class="btn btn-subtle btn-sm" data-action="${blockedByYou ? 'unblock' : 'block'}" data-user="${user.id}" data-name="${user.gamertag}">${blockedByYou ? 'Unblock' : 'Block'}</button>` : ''}
               <button type="button" class="btn btn-subtle btn-sm" data-action="report" data-user="${user.id}" data-name="${user.gamertag}">${icon('flag')}Report</button>`}
         </div>
       </div>
+      ${playedWith
+        ? html`<p class="played-with">${icon('history')}<span>You played <b>${playedWith.game.name}</b> (${playedWith.activity}) together ${ago(playedWith.at)}${playedWith.times > 1 ? `, and ${playedWith.times} times in all` : ''}.</span></p>`
+        : ''}
+      ${inviteProblem && !isMe && state.me && !blockedByYou ? html`<p class="hint">${icon('info')}${inviteProblem}</p>` : ''}
       <section class="panel"><h2 class="panel-title">${icon('star')}Commends</h2>${commendsHtml(user.commends)}</section>
       ${hosting.length ? html`<h2 class="section-title">Hosting now</h2><div class="grid">${hosting.map((g) => groupCard(g))}</div>` : ''}
     </section>`);

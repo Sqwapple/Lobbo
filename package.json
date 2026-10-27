@@ -2,7 +2,7 @@
   "name": "lobbo",
   "version": "0.1.0",
   "private": true,
-  "description": "Web-based looking-for-group (LFG) for Xbox players, with automatic Discord party channels.",
+  "description": "Looking-for-group (LFG) site for PC, console and mobile players, with automatic Discord party channels.",
   "type": "module",
   "main": "server/index.js",
   "scripts": {

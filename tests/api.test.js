@@ -53,7 +53,7 @@ test('creating a group validates every field', async () => {
     { size: 1 },
     { size: 40 },
     { description: 'x'.repeat(301) },
-    { platforms: ['switch'] },
+    { platforms: ['dreamcast'] },
     { tags: ['Chill', 'Casual', 'Ranked', 'Funny', 'Strategy', 'Roleplay'] },
     { startAt: Date.now() + 30 * 86_400_000 },
     { gameId: 'other', gameName: '' },
