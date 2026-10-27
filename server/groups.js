@@ -621,7 +621,7 @@ export function createGroups({ store, hub, auth }) {
   // ---- Supporters ----------------------------------------------------------------
 
   // Supporter status is a role in the party server that Ko-fi (or Patreon) hands out,
-  // so Rally never touches payments. Checked at sign-in, then at most every 10 minutes.
+  // so Lobbo never touches payments. Checked at sign-in, then at most every 10 minutes.
   async function checkSupporter(user, { force = false } = {}) {
     const roleId = config.discord.supporterRoleId;
     let supporter = false;
@@ -649,7 +649,7 @@ export function createGroups({ store, hub, auth }) {
   function boost(g, host) {
     assertHost(g, host);
     assertActive(g);
-    if (!host.supporter) throw new HttpError(403, 'Boosting is a Rally Supporter perk.');
+    if (!host.supporter) throw new HttpError(403, `Boosting is a ${config.appName} Supporter perk.`);
     if (g.memberIds.length >= g.size) throw new HttpError(409, 'Your group is already full.');
     const readyAt = (host.lastBoostAt || 0) + BOOST_COOLDOWN;
     if (Date.now() < readyAt) {

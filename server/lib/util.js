@@ -18,6 +18,7 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Encrypts values at rest (used for Discord OAuth tokens) with a key derived from SESSION_SECRET.
 export function createSealer(secret) {
+  // Keeps the app's original name on purpose: changing it would make every saved Discord login unreadable.
   const key = crypto.createHash('sha256').update(`rally-token-key:${secret}`).digest();
   return {
     seal(value) {

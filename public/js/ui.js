@@ -12,8 +12,11 @@ const showTitle = () => {
   document.title = unseen ? `(${unseen}) ${baseTitle}` : baseTitle;
 };
 
+// The site's name comes from the server's APP_NAME setting.
+export const appName = () => state.config.appName || 'Lobbo';
+
 export function setTitle(text) {
-  const app = state.config.appName || 'Rally';
+  const app = appName();
   baseTitle = text ? `${text} · ${app}` : `${app}: find your squad`;
   showTitle();
 }
@@ -77,7 +80,7 @@ export function avatar(user, size = 'md') {
 
 export const verifiedBadge = () => html`<span class="vbadge" title="Discord linked">${discordIcon()}</span>`;
 
-export const supporterBadge = () => html`<span class="sbadge" title="Rally Supporter">${icon('heart')}</span>`;
+export const supporterBadge = () => html`<span class="sbadge" title="${appName()} Supporter">${icon('heart')}</span>`;
 
 export const isBoosted = (g) => Boolean(g.boostedUntil && g.boostedUntil > Date.now());
 
@@ -283,7 +286,7 @@ export function downloadCalendar(g) {
   const stamp = (ts) => new Date(ts).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const escape = (text) => String(text).replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
   const url = `${location.origin}/g/${g.id}`;
-  const app = state.config.appName || 'Rally';
+  const app = appName();
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -311,8 +314,8 @@ export function downloadCalendar(g) {
 export function maybeAskNotifications() {
   if (!('Notification' in window) || Notification.permission !== 'default') return;
   try {
-    if (localStorage.getItem('rally.askedNotify')) return;
-    localStorage.setItem('rally.askedNotify', '1');
+    if (localStorage.getItem('lobbo.askedNotify')) return;
+    localStorage.setItem('lobbo.askedNotify', '1');
   } catch {
     // private mode: just ask
   }

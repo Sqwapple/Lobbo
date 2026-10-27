@@ -1,5 +1,5 @@
 {
-  "name": "rally-lfg",
+  "name": "lobbo",
   "version": "0.1.0",
   "private": true,
   "description": "Web-based looking-for-group (LFG) for Xbox players, with automatic Discord party channels.",

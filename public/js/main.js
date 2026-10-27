@@ -8,7 +8,7 @@ import { actions, registerActions } from './actions.js';
 import { startText, isNow, ago } from './format.js';
 import {
   avatar, patch, toast, toastError, copyText, closeModal, setupModal, bumpUnseen, clearUnseen,
-  gameTile, busy, maybeAskNotifications,
+  gameTile, busy, maybeAskNotifications, appName,
 } from './ui.js';
 import { ensureSignedIn, openSignIn, openQuickMatch, openProfileSetup, openSupport } from './dialogs.js';
 import { browseView } from './views/browse.js';
@@ -53,7 +53,7 @@ function headerHtml() {
       <span class="live" id="live-count" title="Players online right now"><span class="dot-live" aria-hidden="true"></span>${state.stats.online} online</span>
       <button type="button" class="btn btn-primary btn-sm" data-action="quick-match" data-fk="h-quick">${icon('bolt')}<span class="hide-narrow">Quick Match</span></button>
       ${state.config.supportUrl || state.config.supporterPerks
-        ? html`<button type="button" class="${cx('icon-btn', 'support-btn', me?.supporter && 'is-supporter')}" data-action="open-support" data-fk="h-support" aria-label="Support Rally" title="Support Rally">${icon('heart')}</button>`
+        ? html`<button type="button" class="${cx('icon-btn', 'support-btn', me?.supporter && 'is-supporter')}" data-action="open-support" data-fk="h-support" aria-label="Support ${appName()}" title="Support ${appName()}">${icon('heart')}</button>`
         : ''}
       ${me
         ? html`<button type="button" class="icon-btn squads-btn" data-action="toggle-squads" data-fk="h-squads" aria-label="Your groups" aria-expanded="false" aria-controls="squads-pop">
@@ -226,7 +226,7 @@ setInterval(() => {
   for (const el of document.querySelectorAll('[data-ago]')) el.textContent = ago(Number(el.dataset.ago));
 }, 20_000);
 
-// Free hosting plans sleep after a few idle minutes (and Rally forgets its data when they
+// Free hosting plans sleep after a few idle minutes (and Lobbo forgets its data when they
 // do). A tiny request now and then keeps the server awake while anyone has the site open.
 setInterval(() => {
   fetch('/api/health', { cache: 'no-store' }).catch(() => {});

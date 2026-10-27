@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 // Starts the real app on a random port with a throwaway data folder.
 // Each test file runs in its own process, so env set here only affects that file.
-export async function startApp(env = {}, { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rally-test-')) } = {}) {
+export async function startApp(env = {}, { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lobbo-test-')) } = {}) {
   Object.assign(process.env, {
     PORT: '0',
     HOST: '127.0.0.1',

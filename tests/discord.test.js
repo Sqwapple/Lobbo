@@ -53,7 +53,7 @@ test('the startup check passes a correct setup and explains the usual mistakes',
   const { checkBotSetup } = await import('../server/discord.js');
   const good = await checkBotSetup();
   assert.deepEqual(good.problems, []);
-  assert.equal(good.guild.name, 'Rally Hub');
+  assert.equal(good.guild.name, 'Lobbo Hub');
 
   const MANAGE_CHANNELS = 1n << 4n;
   const MANAGE_ROLES = 1n << 28n;
@@ -204,7 +204,7 @@ test('supporters get their perks from a Discord role', async () => {
 });
 
 test('leftover party channels get cleaned up, live ones are kept', async () => {
-  const category = [...discord.state.channels.values()].find((c) => c.type === 4 && c.name.startsWith('Rally Parties'));
+  const category = [...discord.state.channels.values()].find((c) => c.type === 4 && c.name.startsWith('Lobbo Parties'));
   assert.ok(category, 'earlier tests made the party category');
   const twoDaysAgo = Date.now() - 2 * 86_400_000;
   const leftover = snowflake(twoDaysAgo, 1);
@@ -215,7 +215,7 @@ test('leftover party channels get cleaned up, live ones are kept', async () => {
 
   assert.equal(await app.groups.cleanupDiscord(), 1);
   assert.equal(discord.state.channels.has(leftover), false);
-  assert.equal(discord.state.channels.has(notOurs), true, 'channels outside Rally’s categories are never touched');
+  assert.equal(discord.state.channels.has(notOurs), true, 'channels outside Lobbo’s categories are never touched');
   for (const channel of live) assert.equal(discord.state.channels.has(channel.id), true, 'running parties keep their channels');
 });
 

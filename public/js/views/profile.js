@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { state, on, setMe } from '../store.js';
 import { registerActions } from '../actions.js';
 import { monthYear } from '../format.js';
-import { patch, setTitle, avatar, verifiedBadge, supporterBadge, options, toast, busy } from '../ui.js';
+import { patch, setTitle, avatar, verifiedBadge, supporterBadge, options, toast, busy, appName } from '../ui.js';
 import { confirmDialog } from '../dialogs.js';
 import { commendsHtml, playerFacts } from './user.js';
 
@@ -61,11 +61,11 @@ export function profileView(main) {
   const supportHtml = () => {
     if (!state.config.supportUrl && !state.config.supporterPerks) return '';
     const m = state.me;
-    return html`<h2 class="panel-title">${icon('heart')}Rally Supporter</h2>
+    return html`<h2 class="panel-title">${icon('heart')}${appName()} Supporter</h2>
       <p class="muted">${m.supporter
-        ? 'You’re a supporter. Thanks for keeping Rally running! Your badge, daily Boost and 5 hosted groups are switched on.'
+        ? `You’re a supporter. Thanks for keeping ${appName()} running! Your badge, daily Boost and 5 hosted groups are switched on.`
         : 'Supporters pay for the server and get a badge, a daily Boost to the top of the board, and can host 5 groups at once.'}</p>
-      <button type="button" class="${m.supporter ? 'btn btn-ghost' : 'btn btn-support'}" data-action="open-support">${icon('heart')}${m.supporter ? 'Your perks' : 'Support Rally'}</button>`;
+      <button type="button" class="${m.supporter ? 'btn btn-ghost' : 'btn btn-support'}" data-action="open-support">${icon('heart')}${m.supporter ? 'Your perks' : `Support ${appName()}`}</button>`;
   };
 
   const chipsHtml = (key, list, max) => html`${list.map(([value, text]) => html`<button type="button" class="${cx('chip', draft[key].includes(value) && 'is-on')}" data-p-toggle="${key}" data-value="${value}" data-max="${max || ''}" aria-pressed="${draft[key].includes(value)}" data-fk="p-${key}-${value}">${text}</button>`)}`;

@@ -7,6 +7,9 @@
 # DATA_DIR=/var/data to envVars (about $7.25/month).
 services:
   - type: web
+    # Render matches services by this name, and the live service is still called
+    # "rally". Renaming it here would make Render create a second service, so rename
+    # it in Render's dashboard instead (or give the site a custom domain).
     name: rally
     runtime: node
     plan: free
@@ -28,6 +31,6 @@ services:
       - key: DISCORD_GUILD_ID
         sync: false
     # disk:
-    #   name: rally-data
+    #   name: lobbo-data
     #   mountPath: /var/data
     #   sizeGB: 1

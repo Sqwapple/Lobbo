@@ -6,7 +6,7 @@ import { registerActions } from '../actions.js';
 import { isNow } from '../format.js';
 import { patch, setTitle, groupCard, gameTile, gameColor, options, isBoosted } from '../ui.js';
 
-const STORAGE_KEY = 'rally.filters';
+const STORAGE_KEY = 'lobbo.filters';
 const defaults = () => ({
   q: '',
   game: '',

@@ -29,7 +29,7 @@ const publicUrl = env('PUBLIC_URL', env('RENDER_EXTERNAL_URL', `http://localhost
 const supportUrl = env('SUPPORT_URL');
 
 export const config = {
-  appName: env('APP_NAME', 'Rally'),
+  appName: env('APP_NAME', 'Lobbo'),
   port,
   host: env('HOST', production || onRender ? '0.0.0.0' : '127.0.0.1'),
   publicUrl,

@@ -19,7 +19,7 @@ export const USERS = {
   erin: { id: '100000000000000005', username: 'erin', global_name: 'Erin', avatar: null, discriminator: '0' },
 };
 
-// Real Discord IDs carry their creation time, which Rally uses to find old channels.
+// Real Discord IDs carry their creation time, which Lobbo uses to find old channels.
 const DISCORD_EPOCH = 1420070400000n;
 export const snowflake = (time, sequence = 0) => String(((BigInt(time) - DISCORD_EPOCH) << 22n) + BigInt(sequence));
 
@@ -81,22 +81,22 @@ export async function startMockDiscord() {
     }
 
     if (req.method === 'GET' && route === '/users/@me') {
-      if (auth === `Bot ${BOT_TOKEN}`) return send(200, { id: BOT_ID, username: 'rally-bot', bot: true });
+      if (auth === `Bot ${BOT_TOKEN}`) return send(200, { id: BOT_ID, username: 'lobbo-bot', bot: true });
       const user = state.tokens.get(auth.replace('Bearer ', ''));
       return user ? send(200, user) : send(401, { message: '401: Unauthorized', code: 0 });
     }
 
     if (auth !== `Bot ${BOT_TOKEN}`) return send(401, { message: '401: Unauthorized', code: 0 });
 
-    if (req.method === 'GET' && route === '/oauth2/applications/@me') return send(200, { id: state.appId, name: 'Rally' });
+    if (req.method === 'GET' && route === '/oauth2/applications/@me') return send(200, { id: state.appId, name: 'Lobbo' });
 
     if (req.method === 'GET' && route === `/guilds/${GUILD_ID}`) {
       return send(200, {
         id: GUILD_ID,
-        name: 'Rally Hub',
+        name: 'Lobbo Hub',
         roles: [
           { id: GUILD_ID, name: '@everyone', permissions: '0' },
-          { id: BOT_ROLE_ID, name: 'Rally', permissions: state.botPermissions },
+          { id: BOT_ROLE_ID, name: 'Lobbo', permissions: state.botPermissions },
           { id: SUPPORTER_ROLE_ID, name: 'Supporter', permissions: '0' },
         ],
       });

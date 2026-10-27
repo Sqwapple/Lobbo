@@ -240,7 +240,7 @@ test('pages get link previews, and static files are served safely', async () => 
   const group = await newGroup(host, { gameId: 'helldivers-2', activity: 'Major Order', description: 'Bring $& anti-tank <3' });
   const page = await app.client().get(`/g/${group.id}`);
   assert.equal(page.status, 200);
-  assert.match(page.data, /<meta property="og:title" content="Helldivers 2: Major Order · Rally">/);
+  assert.match(page.data, /<meta property="og:title" content="Helldivers 2: Major Order · Lobbo">/);
   assert.match(page.data, /Bring \$&amp; anti-tank &lt;3/);
   assert.doesNotMatch(page.data, /%TITLE%|%APP_NAME%|<!--META-->/);
 
