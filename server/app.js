@@ -1,7 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { config, ROOT } from './config.js';
+import { config, ROOT, bareHost } from './config.js';
 import { createRouter, createStatic, HttpError, parseCookies, readJson, sendJson, clientIp, escapeHtml } from './lib/http.js';
 import { createStore } from './store.js';
 import { createHub } from './realtime.js';
@@ -149,7 +149,7 @@ export async function startServer() {
     // Pages on any other address (like the host's own *.onrender.com one) move to PUBLIC_URL,
     // because Discord sign-in only works on the address it sends people back to.
     if (config.canonicalHost && req.method === 'GET' && !ctx.path.startsWith('/api/')) {
-      const host = (config.trustProxy && req.headers['x-forwarded-host']) || req.headers.host;
+      const host = bareHost((config.trustProxy && req.headers['x-forwarded-host']) || req.headers.host);
       if (host && host !== config.canonicalHost) {
         res.writeHead(301, { Location: `${config.publicUrl}${req.url}` });
         res.end();

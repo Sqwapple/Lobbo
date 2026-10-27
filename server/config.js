@@ -29,10 +29,13 @@ const publicUrl = env('PUBLIC_URL', env('RENDER_EXTERNAL_URL', `http://localhost
 const supportUrl = env('SUPPORT_URL');
 const reportsWebhook = env('DISCORD_REPORTS_WEBHOOK');
 // With PUBLIC_URL set (a custom domain, say), production sends visitors on any other address there.
+// "www." doesn't count: hosts redirect between a domain and its www version themselves, and
+// redirecting again would bounce people back and forth.
+export const bareHost = (host) => String(host || '').toLowerCase().replace(/^www\./, '');
 const canonicalHost = (() => {
   if (!production || !env('PUBLIC_URL')) return '';
   try {
-    return new URL(publicUrl).host;
+    return bareHost(new URL(publicUrl).host);
   } catch {
     return '';
   }
