@@ -56,7 +56,9 @@ export function createParty({ store, auth, publish, system }) {
     } catch (err) {
       log('creating the party channel failed', err);
       Object.assign(group.discord, { status: 'error', error: discord.describeError(err) });
-      system(group, 'Couldn’t set up the Discord channel. Share your Discord in this chat instead, or press Retry.');
+      system(group, err.busy
+        ? 'Discord is busy right now, so the channel isn’t ready. Press Retry in a few minutes, or share your Discord in this chat.'
+        : 'Couldn’t set up the Discord channel. Share your Discord in this chat instead, or press Retry.');
     }
 
     if (group.closedAt) await close(group); // ended while the channel was being made

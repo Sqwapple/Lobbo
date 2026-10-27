@@ -41,7 +41,9 @@ function loadDiscordOwners(attempt = 1) {
     })
     .catch((err) => {
       console.warn(`[admin] Couldn't look up who owns the Discord app: ${err.message}`);
-      if (attempt < 3) setTimeout(() => loadDiscordOwners(attempt + 1), 60_000).unref();
+      // Keep trying, less and less often, so a spell of Discord turning the server away
+      // doesn't leave the owner without the admin panel until the next restart.
+      setTimeout(() => loadDiscordOwners(attempt + 1), Math.min(attempt, 15) * 60_000).unref();
     });
 }
 

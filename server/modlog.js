@@ -37,15 +37,20 @@ async function deliver(payload) {
       signal: AbortSignal.timeout(10_000),
     });
     if (res.status === 429) {
-      const info = await res.json().catch(() => ({}));
-      await sleep(Math.min(Number(info.retry_after ?? 1) * 1000, 10_000) + 100);
-      continue;
+      // Short rate limits (JSON with retry_after) are waited out; anything else means Discord is
+      // turning this server away for now, and retrying won't help.
+      const info = await res.json().catch(() => null);
+      const wait = Number(info?.retry_after);
+      if (attempt < 2 && wait >= 0 && wait <= 10) {
+        await sleep(wait * 1000 + 100);
+        continue;
+      }
+      throw new Error('Discord is turning this server away for now (too many requests from its IP address). It usually clears up within an hour.');
     }
     if (res.status === 404 || res.status === 401) throw new Error('Discord doesn’t know this webhook. It may have been deleted, so make a new one.');
     if (!res.ok) throw new Error(`Discord answered ${res.status}.`);
     return;
   }
-  throw new Error('Discord kept rate-limiting the webhook.');
 }
 
 // One post at a time, so a burst of reports doesn't trip Discord's rate limit.

@@ -283,6 +283,7 @@ const AUTH_ERRORS = {
   cancelled: 'Discord sign-in was cancelled.',
   expired: 'That sign-in link expired. Try again.',
   failed: 'Discord sign-in didn’t work. Try again.',
+  busy: 'Discord is busy right now, so sign-in didn’t go through. Try again in a few minutes.',
   banned: 'This account has been banned.',
 };
 
@@ -308,7 +309,11 @@ async function boot() {
   renderRoute();
   document.documentElement.classList.add('is-ready');
 
-  if (authError) toast({ title: AUTH_ERRORS[authError] || 'Sign-in failed.', kind: 'error' });
+  if (authError) {
+    // "Busy" isn't anyone's mistake, so it reads as a warning and stays up a little longer.
+    const busy = authError === 'busy';
+    toast({ title: AUTH_ERRORS[authError] || 'Sign-in failed.', kind: busy ? 'warn' : 'error', timeout: busy ? 10_000 : 5000 });
+  }
   if (state.me?.needsProfile) openProfileSetup();
 }
 

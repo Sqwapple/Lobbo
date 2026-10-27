@@ -223,3 +223,43 @@ test('if Discord refuses to make the channel, the squad can retry', async () => 
   const fixed = await fetchGroup(alice, group.id);
   assert.equal(fixed.discord.status, 'ready');
 });
+
+test('when Discord turns the server away, sign-in and party channels say Discord is busy straight away', async () => {
+  const alice = await signInWithDiscord('alice', 'BusyAlice');
+  const bob = await signInWithDiscord('bob', 'BusyBob');
+  const group = await alice.ok('POST', '/api/groups', { gameId: 'deadlock', activity: 'Duo queue', size: 2, autoLaunch: false });
+  await bob.ok('POST', `/api/groups/${group.id}/join`);
+  const tokenCalls = () => discord.calls.filter((call) => call.route === '/oauth2/token').length;
+
+  discord.state.blocked = true;
+  try {
+    const client = app.client();
+    const start = new URL((await client.get('/auth/discord?next=/create')).headers.get('location'));
+    const before = tokenCalls();
+    const startedAt = Date.now();
+    const finish = await client.get(`/auth/discord/callback?code=cara&state=${start.searchParams.get('state')}`);
+    assert.equal(finish.headers.get('location'), '/create?auth=busy');
+    assert.equal(tokenCalls() - before, 1, 'no retries that can’t work');
+    assert.ok(Date.now() - startedAt < 2000, 'answers quickly');
+
+    await alice.ok('POST', `/api/groups/${group.id}/launch`);
+    const busy = await waitFor(async () => {
+      const g = await fetchGroup(alice, group.id);
+      return g.discord.status === 'error' && g;
+    });
+    assert.equal(busy.discord.error, 'Discord is busy right now. Press Retry in a few minutes.');
+    assert.match(busy.chat.at(-1).text, /Discord is busy right now/);
+  } finally {
+    discord.state.blocked = false;
+  }
+
+  await bob.ok('POST', `/api/groups/${group.id}/discord/retry`);
+  assert.equal((await fetchGroup(alice, group.id)).discord.status, 'ready', 'Retry works once Discord lets the server back in');
+});
+
+test('a short, normal rate limit is waited out', async () => {
+  discord.state.tokenRateLimits = 1;
+  const erin = await signInWithDiscord('erin', 'PatientErin');
+  assert.equal(erin.me.verified, true);
+  assert.equal(discord.state.tokenRateLimits, 0);
+});
