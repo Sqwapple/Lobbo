@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import { HttpError } from './lib/http.js';
+import { rateLimit } from './lib/ratelimit.js';
 import { CATALOG } from './catalog.js';
 
 export function registerRoutes(router, { store, auth, groups }) {
@@ -33,6 +34,8 @@ export function registerRoutes(router, { store, auth, groups }) {
       discordInviteUrl: config.discord.inviteUrl || null,
       demo: config.seedDemo,
       sessionHours: config.sessionHours,
+      supportUrl: config.supportUrl || null,
+      supporterPerks: Boolean(config.discord.botEnabled && config.discord.supporterRoleId),
     },
     catalog: CATALOG,
   }));
@@ -58,7 +61,9 @@ export function registerRoutes(router, { store, auth, groups }) {
 
   router.get('/auth/discord/callback', async (ctx) => {
     const user = await auth.finishDiscordLogin(ctx);
-    if (user) groups.refreshUser(user);
+    if (!user) return;
+    groups.refreshUser(user);
+    groups.checkSupporter(user, { force: true }).catch(() => {});
   });
 
   router.patch('/api/me', (ctx) => {
@@ -71,6 +76,14 @@ export function registerRoutes(router, { store, auth, groups }) {
     const user = signedIn(ctx);
     await auth.disconnectDiscord(user);
     groups.refreshUser(user);
+    return { me: auth.me(user) };
+  });
+
+  // "I just became a supporter": re-check the Discord role right away.
+  router.post('/api/me/supporter', async (ctx) => {
+    const user = signedIn(ctx);
+    rateLimit(`supporter:${user.id}`, 6, 60_000);
+    await groups.checkSupporter(user, { force: true });
     return { me: auth.me(user) };
   });
 
@@ -118,6 +131,7 @@ export function registerRoutes(router, { store, auth, groups }) {
   router.post('/api/groups/:id/ask-contacts', groupAction((g, user) => groups.askContacts(g, user)));
   router.post('/api/groups/:id/commend', groupAction((g, user, ctx) => groups.commend(g, user, ctx.body)));
   router.post('/api/groups/:id/discord/retry', groupAction((g, user) => groups.retryDiscord(g, user)));
+  router.post('/api/groups/:id/boost', groupAction((g, user) => groups.boost(g, user)));
 
   router.post('/api/groups/:id/chat', (ctx) => {
     groups.postChat(groupFrom(ctx), signedIn(ctx), ctx.body.text);

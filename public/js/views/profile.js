@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { state, on, setMe } from '../store.js';
 import { registerActions } from '../actions.js';
 import { monthYear } from '../format.js';
-import { patch, setTitle, avatar, verifiedBadge, options, toast, busy } from '../ui.js';
+import { patch, setTitle, avatar, verifiedBadge, supporterBadge, options, toast, busy } from '../ui.js';
 import { confirmDialog } from '../dialogs.js';
 import { commendsHtml, playerFacts } from './user.js';
 
@@ -38,7 +38,7 @@ export function profileView(main) {
     const m = state.me;
     return html`${avatar(m, 'xl')}
       <div class="profile-text">
-        <h1>${m.gamertag}${m.verified ? verifiedBadge() : ''}</h1>
+        <h1>${m.gamertag}${m.supporter ? supporterBadge() : ''}${m.verified ? verifiedBadge() : ''}</h1>
         <p class="muted">${m.verified ? 'Discord linked' : 'Guest profile'} · Joined ${monthYear(m.createdAt)} · ${icon('star')} ${m.rep} commend${m.rep === 1 ? '' : 's'}</p>
         ${playerFacts(m)}
       </div>
@@ -58,6 +58,16 @@ export function profileView(main) {
       <a class="btn btn-discord" href="/auth/discord?next=/profile">${discordIcon()}Link Discord</a>`;
   };
 
+  const supportHtml = () => {
+    if (!state.config.supportUrl && !state.config.supporterPerks) return '';
+    const m = state.me;
+    return html`<h2 class="panel-title">${icon('heart')}Rally Supporter</h2>
+      <p class="muted">${m.supporter
+        ? 'You’re a supporter. Thanks for keeping Rally running! Your badge, daily Boost and 5 hosted groups are switched on.'
+        : 'Supporters pay for the server and get a badge, a daily Boost to the top of the board, and can host 5 groups at once.'}</p>
+      <button type="button" class="${m.supporter ? 'btn btn-ghost' : 'btn btn-support'}" data-action="open-support">${icon('heart')}${m.supporter ? 'Your perks' : 'Support Rally'}</button>`;
+  };
+
   const chipsHtml = (key, list, max) => html`${list.map(([value, text]) => html`<button type="button" class="${cx('chip', draft[key].includes(value) && 'is-on')}" data-p-toggle="${key}" data-value="${value}" data-max="${max || ''}" aria-pressed="${draft[key].includes(value)}" data-fk="p-${key}-${value}">${text}</button>`)}`;
 
   const blockedHtml = () => {
@@ -75,6 +85,7 @@ export function profileView(main) {
     <header class="page-head"><a class="back" href="/">${icon('back')}All groups</a><h1>Your profile</h1></header>
     <div class="panel profile-card" id="p-card"></div>
     <section class="panel" id="p-discord"></section>
+    <section class="panel" id="p-support"></section>
     <form class="panel stack" id="p-form" novalidate>
       <h2 class="panel-title">${icon('user')}Player card</h2>
       <div class="grid-2">
@@ -111,6 +122,7 @@ export function profileView(main) {
     const discord = discordHtml();
     $('p-discord').hidden = !String(discord);
     patch($('p-discord'), discord);
+    patch($('p-support'), supportHtml());
     patch($('p-commends'), html`<h2 class="panel-title">${icon('star')}Your commends</h2>${commendsHtml(state.me.commends)}`);
     patch($('p-blocked'), blockedHtml());
     patch($('p-notify'), notifyHtml());

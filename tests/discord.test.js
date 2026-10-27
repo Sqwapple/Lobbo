@@ -1,7 +1,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, waitFor } from './helpers.js';
-import { startMockDiscord, USERS, GUILD_ID, BOT_ID, BOT_TOKEN, CLIENT_ID, CLIENT_SECRET, BOT_PERMISSIONS } from './mock-discord.js';
+import {
+  startMockDiscord, snowflake, USERS, GUILD_ID, BOT_ID, BOT_TOKEN, CLIENT_ID, CLIENT_SECRET, BOT_PERMISSIONS, SUPPORTER_ROLE_ID,
+} from './mock-discord.js';
 
 const VIEW_CHANNEL = 1n << 10n;
 const CONNECT = 1n << 20n;
@@ -18,6 +20,7 @@ before(async () => {
     DISCORD_GUILD_ID: GUILD_ID,
     DISCORD_API_BASE: `${discord.url}/api/v10`,
     DISCORD_AUTHORIZE_URL: `${discord.url}/oauth2/authorize`,
+    DISCORD_SUPPORTER_ROLE_ID: SUPPORTER_ROLE_ID,
   });
 });
 
@@ -70,6 +73,14 @@ test('the startup check passes a correct setup and explains the usual mistakes',
     assert.match((await checkBotSetup()).problems.join('\n'), /rejected DISCORD_CLIENT_SECRET/);
   } finally {
     discord.state.clientSecret = CLIENT_SECRET;
+  }
+
+  const { config } = await import('../server/config.js');
+  config.discord.supporterRoleId = '42'; // copied the wrong ID
+  try {
+    assert.match((await checkBotSetup()).problems.join('\n'), /DISCORD_SUPPORTER_ROLE_ID doesn't match any role/);
+  } finally {
+    config.discord.supporterRoleId = SUPPORTER_ROLE_ID;
   }
 });
 
@@ -160,6 +171,52 @@ test('late joiners get access, leavers lose it, and failed adds can be retried',
   await dave.ok('POST', `/api/groups/${group.id}/leave`);
   await waitFor(() => !hasAccess(USERS.dave));
   assert.equal(hasAccess(USERS.cara), true);
+});
+
+test('supporters get their perks from a Discord role', async () => {
+  discord.state.memberRoles.set(USERS.erin.id, [SUPPORTER_ROLE_ID]);
+  const erin = await signInWithDiscord('erin', 'ErinGT');
+  await waitFor(async () => (await erin.get('/api/bootstrap')).data.me.supporter);
+  assert.equal((await erin.ok('GET', `/api/users/${erin.me.id}`)).user.supporter, true, 'the badge is public');
+
+  // Boost: once a day, and it shows on the public board.
+  const group = await erin.ok('POST', '/api/groups', { gameId: 'fortnite', activity: 'Squads', size: 4 });
+  const boosted = await erin.ok('POST', `/api/groups/${group.id}/boost`);
+  assert.ok(boosted.boostedUntil > Date.now());
+  assert.ok((await app.client().get(`/api/groups/${group.id}`)).data.boostedUntil);
+  assert.equal((await erin.post(`/api/groups/${group.id}/boost`)).status, 429);
+
+  // Supporters can host 5 groups instead of 3.
+  for (let i = 2; i <= 5; i++) await erin.ok('POST', '/api/groups', { gameId: 'fortnite', activity: `Squads ${i}`, size: 4 });
+  const sixth = await erin.post('/api/groups', { gameId: 'fortnite', activity: 'Squads 6', size: 4 });
+  assert.equal(sixth.status, 409);
+  assert.match(sixth.data.error, /up to 5/);
+
+  // Everyone else can't boost.
+  const bob = await signInWithDiscord('bob', 'BobGT');
+  const bobGroup = await bob.ok('POST', '/api/groups', { gameId: 'fortnite', activity: 'Duos', size: 2 });
+  assert.equal((await bob.post(`/api/groups/${bobGroup.id}/boost`)).status, 403);
+
+  // Cancelling removes the role, and the perks go with it.
+  discord.state.memberRoles.delete(USERS.erin.id);
+  const { me } = await erin.ok('POST', '/api/me/supporter');
+  assert.equal(me.supporter, false);
+});
+
+test('leftover party channels get cleaned up, live ones are kept', async () => {
+  const category = [...discord.state.channels.values()].find((c) => c.type === 4 && c.name.startsWith('Rally Parties'));
+  assert.ok(category, 'earlier tests made the party category');
+  const twoDaysAgo = Date.now() - 2 * 86_400_000;
+  const leftover = snowflake(twoDaysAgo, 1);
+  const notOurs = snowflake(twoDaysAgo, 2);
+  discord.state.channels.set(leftover, { id: leftover, type: 2, name: 'old party', parent_id: category.id, permission_overwrites: [] });
+  discord.state.channels.set(notOurs, { id: notOurs, type: 0, name: 'general', parent_id: null, permission_overwrites: [] });
+  const live = [...discord.state.channels.values()].filter((c) => c.type === 2 && c.parent_id === category.id && c.id !== leftover);
+
+  assert.equal(await app.groups.cleanupDiscord(), 1);
+  assert.equal(discord.state.channels.has(leftover), false);
+  assert.equal(discord.state.channels.has(notOurs), true, 'channels outside Rally’s categories are never touched');
+  for (const channel of live) assert.equal(discord.state.channels.has(channel.id), true, 'running parties keep their channels');
 });
 
 test('if Discord refuses to make the channel, the squad can retry', async () => {

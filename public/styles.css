@@ -173,6 +173,10 @@ dl, dd { margin: 0; }
 .btn-danger { --btn-bg: var(--danger); --btn-line: var(--danger-line); --btn-text: #2a0505; }
 .btn-danger-ghost { --btn-bg: transparent; --btn-line: rgba(255, 92, 92, 0.45); --btn-text: var(--danger); }
 .btn-danger-ghost:hover { background: var(--danger-soft); }
+.btn-support { --btn-bg: #ff5e8a; --btn-line: #d63e6b; --btn-text: #2a0512; }
+.icon-btn.support-btn { color: #ff5e8a; }
+.icon-btn.support-btn:hover { color: #ff86a7; }
+.support-btn.is-supporter .icon { fill: currentColor; }
 .btn-disabled { --btn-bg: var(--surface-2); --btn-line: transparent; --btn-text: var(--muted); }
 .btn-sm { gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
 .btn-sm .icon { width: 16px; height: 16px; }
@@ -200,6 +204,8 @@ dl, dd { margin: 0; }
 .pill-ok { background: var(--accent-soft); color: var(--accent); }
 .vbadge { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; margin-left: 4px; border-radius: 50%; background: var(--discord); color: #fff; vertical-align: middle; }
 .vbadge .icon { width: 11px; height: 11px; }
+.sbadge { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; margin-left: 4px; border-radius: 50%; background: rgba(255, 94, 138, 0.16); color: #ff5e8a; vertical-align: middle; }
+.sbadge .icon { width: 11px; height: 11px; fill: currentColor; }
 .rep { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; color: var(--warn); font-size: 12px; font-weight: 700; }
 .rep .icon { width: 13px; height: 13px; fill: currentColor; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -208,6 +214,7 @@ dl, dd { margin: 0; }
 .tag-soft { background: transparent; }
 .tag-warn { border-color: rgba(255, 181, 71, 0.3); background: var(--warn-soft); color: var(--warn); }
 .tag-discord { border-color: rgba(88, 101, 242, 0.35); background: rgba(88, 101, 242, 0.14); color: #aab2ff; }
+.tag-boost { border-color: rgba(59, 224, 122, 0.45); background: var(--accent-soft); color: var(--accent); }
 
 /* ---- Form controls ------------------------------------------------------------- */
 
@@ -385,6 +392,7 @@ select option { background: var(--surface); }
 .gcard:hover { border-color: var(--line-strong); box-shadow: inset 0 3px 0 var(--game), var(--shadow); transform: translateY(-2px); }
 .gcard:focus-within { border-color: var(--line-strong); }
 .gcard-mine { border-color: rgba(59, 224, 122, 0.45); }
+.gcard-boosted { border-color: rgba(59, 224, 122, 0.6); }
 .gcard-full { opacity: 0.8; }
 .gcard-hit { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 .gcard-hit:focus-visible { outline-offset: -3px; }
@@ -471,7 +479,9 @@ select option { background: var(--surface); }
 .ghead h1 { font-size: clamp(24px, 3.4vw, 34px); font-weight: 800; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .ghead-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; font-size: 14px; }
 .ghead-share { align-self: flex-start; }
-.status { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 750; }
+.status { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 750; }
+.status .icon { width: 14px; height: 14px; }
+.status-boost { background: var(--accent-soft); color: var(--accent); }
 .status-open { background: var(--accent-soft); color: var(--accent); }
 .status-full { background: var(--warn-soft); color: var(--warn); }
 .status-live { background: rgba(92, 184, 255, 0.12); color: var(--info); }
@@ -525,7 +535,7 @@ select option { background: var(--surface); }
 .member-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .member-badges { display: flex; align-items: center; gap: 4px; }
 .member-badges:empty { display: none; }
-.member-badges .vbadge { margin-left: 0; }
+.member-badges .vbadge, .member-badges .sbadge { margin-left: 0; }
 .member-badges .rep { margin-left: 2px; }
 .member-empty { border-style: dashed; background: transparent; color: var(--muted); }
 .member .icon-btn { width: 34px; height: 34px; }
@@ -610,6 +620,8 @@ select option { background: var(--surface); }
 .profile-text h1 { display: flex; align-items: center; gap: 6px; font-size: 26px; font-weight: 800; overflow-wrap: anywhere; }
 .profile-text h1 .vbadge { width: 22px; height: 22px; }
 .profile-text h1 .vbadge .icon { width: 13px; height: 13px; }
+.profile-text h1 .sbadge { width: 22px; height: 22px; }
+.profile-text h1 .sbadge .icon { width: 13px; height: 13px; }
 .profile-text p.muted { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .profile-text p .icon { width: 14px; height: 14px; color: var(--warn); }
 .bio { color: var(--text-2); }

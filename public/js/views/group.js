@@ -6,8 +6,8 @@ import { state, on, mergeDetail } from '../store.js';
 import { registerActions } from '../actions.js';
 import { ago, clock, whenLong, isNow } from '../format.js';
 import {
-  patch, setTitle, label, gameTile, gameColor, avatar, verifiedBadge, repBadge, whenBadge, statusPill,
-  groupTags, joinInfo, toast, busy, shareGroup, downloadCalendar,
+  patch, setTitle, label, gameTile, gameColor, avatar, verifiedBadge, supporterBadge, repBadge, whenBadge, statusPill,
+  groupTags, joinInfo, isBoosted, toast, busy, shareGroup, downloadCalendar,
 } from '../ui.js';
 import { confirmDialog, openReport, openEditGroup, askDiscordHandle } from '../dialogs.js';
 
@@ -33,7 +33,7 @@ function headHtml(g) {
         <span class="ghead-game">${g.game.name}</span>
         <h1>${g.activity}</h1>
         <div class="ghead-meta">
-          ${statusPill(g)}${whenBadge(g.startAt)}
+          ${statusPill(g)}${isBoosted(g) ? html`<span class="status status-boost">${icon('bolt')}Boosted</span>` : ''}${whenBadge(g.startAt)}
           ${host ? html`<span class="muted">Hosted by <a href="/u/${host.id}">${host.gamertag}</a></span>` : ''}
         </div>
       </div>
@@ -59,6 +59,19 @@ function readyCheckHtml(g) {
   </div>`;
 }
 
+// Supporter perk. Everyone else gets the same button, which explains how to unlock it.
+function boostButton(g) {
+  if (!state.config.supporterPerks || g.members.length >= g.size) return '';
+  const me = state.me;
+  if (!me?.supporter) {
+    return html`<button type="button" class="btn btn-ghost" data-action="open-support" data-fk="boost" title="A Rally Supporter perk">${icon('bolt')}Boost</button>`;
+  }
+  const boosted = isBoosted(g);
+  const waiting = !boosted && me.boostReadyAt > Date.now();
+  const title = boosted ? 'At the top of the board' : waiting ? `Your next boost is ready at ${clock(me.boostReadyAt)}` : 'Pin this group to the top of the board for an hour';
+  return html`<button type="button" class="btn btn-ghost" data-action="boost" data-fk="boost" title="${title}" ${boosted || waiting ? 'disabled' : ''}>${icon('bolt')}${boosted ? 'Boosted' : 'Boost'}</button>`;
+}
+
 function actionsHtml(g) {
   const info = joinInfo(g);
   if (g.status === 'closed') {
@@ -71,6 +84,7 @@ function actionsHtml(g) {
     return html`<div class="host-bar">
         ${launched ? '' : html`<button type="button" class="btn btn-primary" data-action="launch" data-fk="launch" ${enough ? '' : 'disabled'}>${icon('rocket')}Launch party${g.members.length < g.size ? ` (${g.members.length}/${g.size})` : ''}</button>`}
         <button type="button" class="btn btn-ghost" data-action="ready-check" data-fk="ready-check" ${enough && !activeCheck(g) ? '' : 'disabled'}>${icon('check')}Ready check</button>
+        ${boostButton(g)}
         <button type="button" class="btn btn-ghost" data-action="edit-group" data-fk="edit">${icon('edit')}Edit</button>
         ${g.startAt && !isNow(g.startAt) ? html`<button type="button" class="btn btn-ghost" data-action="add-calendar" data-fk="cal">${icon('calendar')}Calendar</button>` : ''}
         <button type="button" class="btn btn-danger-ghost" data-action="end-group" data-fk="end">End session</button>
@@ -192,7 +206,7 @@ function membersHtml(g) {
     <a class="member-link" href="/u/${m.id}">
       ${avatar(m)}
       <span class="member-name"><strong>${m.gamertag}</strong>
-        <span class="member-badges">${m.id === g.hostId ? html`<span class="pill pill-host">${icon('crown')}Host</span>` : ''}${m.verified ? verifiedBadge() : ''}${repBadge(m)}</span>
+        <span class="member-badges">${m.id === g.hostId ? html`<span class="pill pill-host">${icon('crown')}Host</span>` : ''}${m.supporter ? supporterBadge() : ''}${m.verified ? verifiedBadge() : ''}${repBadge(m)}</span>
       </span>
     </a>
     ${check ? html`<span class="${cx('ready-dot', check.responses[m.id] === true && 'is-ready', check.responses[m.id] === false && 'is-not')}" title="${check.responses[m.id] === true ? 'Ready' : check.responses[m.id] === false ? 'Not ready' : 'Waiting'}"></span>` : ''}
@@ -207,7 +221,7 @@ function membersHtml(g) {
         <ul class="requests">${g.pending.map((p) => html`<li class="request">
           ${avatar(p.user)}
           <div class="request-body">
-            <a href="/u/${p.user.id}"><strong>${p.user.gamertag}</strong></a>${p.user.verified ? verifiedBadge() : ''}${repBadge(p.user)}
+            <a href="/u/${p.user.id}"><strong>${p.user.gamertag}</strong></a>${p.user.supporter ? supporterBadge() : ''}${p.user.verified ? verifiedBadge() : ''}${repBadge(p.user)}
             ${p.note ? html`<p class="request-note">“${p.note}”</p>` : ''}
             <span class="muted small" data-ago="${p.at}">${ago(p.at)}</span>
           </div>
@@ -265,7 +279,7 @@ function messageHtml(m, g) {
   }
   const person = g.people?.[m.userId];
   const mine = m.userId === state.me?.id;
-  const meta = html`<div class="msg-meta"><strong>${person?.gamertag || 'Player'}</strong>${m.userId === g.hostId ? icon('crown', 'icon-crown') : ''}<time>${clock(m.at)}</time></div>`;
+  const meta = html`<div class="msg-meta"><strong>${person?.gamertag || 'Player'}</strong>${person?.supporter ? supporterBadge() : ''}${m.userId === g.hostId ? icon('crown', 'icon-crown') : ''}<time>${clock(m.at)}</time></div>`;
   if (m.kind === 'contact') {
     return html`<li class="${cx('msg', 'msg-contact', mine && 'msg-mine')}" data-id="${m.id}">
       ${avatar(person, 'sm')}
@@ -501,6 +515,10 @@ registerActions({
     if (ok) await busy(el, () => groupCall('end'));
   },
   'ready-check': (el) => busy(el, () => groupCall('ready-check')),
+  async boost(el) {
+    const data = await busy(el, () => groupCall('boost'));
+    if (data) toast({ title: 'Boosted to the top of the board for an hour ⚡', kind: 'success' });
+  },
   ready: (el) => busy(el, () => groupCall('ready', { ready: el.dataset.value === '1' })),
   accept: (el) => busy(el, () => groupCall(`requests/${el.dataset.user}/accept`)),
   decline: (el) => busy(el, () => groupCall(`requests/${el.dataset.user}/decline`)),

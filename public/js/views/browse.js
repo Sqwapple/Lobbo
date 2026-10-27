@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { state, on } from '../store.js';
 import { registerActions } from '../actions.js';
 import { isNow } from '../format.js';
-import { patch, setTitle, groupCard, gameTile, gameColor, options } from '../ui.js';
+import { patch, setTitle, groupCard, gameTile, gameColor, options, isBoosted } from '../ui.js';
 
 const STORAGE_KEY = 'rally.filters';
 const defaults = () => ({
@@ -237,7 +237,9 @@ export function browseView(main, _params, query) {
       patch(el('board-grid'), skeletons());
       return;
     }
-    const list = [...state.groups.values()].filter(matches).sort(SORTS[filters.sort] || SORTS.best);
+    const sort = SORTS[filters.sort] || SORTS.best;
+    // Supporters' boosted groups sit on top whatever the sort.
+    const list = [...state.groups.values()].filter(matches).sort((a, b) => Number(isBoosted(b)) - Number(isBoosted(a)) || sort(a, b));
     el('result-count').textContent = list.length ? `${list.length} group${list.length === 1 ? '' : 's'}` : '';
     patch(el('board-grid'), list.length ? html`${list.map((g) => groupCard(g))}` : emptyHtml());
   }

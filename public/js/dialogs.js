@@ -134,6 +134,48 @@ export function askDiscordHandle() {
   });
 }
 
+const PERKS = [
+  ['heart', 'A Supporter badge next to your name'],
+  ['bolt', 'Boost a group you host to the top of the board for an hour, once a day'],
+  ['users', 'Host up to 5 groups at once instead of 3'],
+];
+
+// Ko-fi (or Patreon) gives supporters a role in Rally's Discord server, and the perks follow that role.
+export function openSupport() {
+  const body = (note = '') => {
+    const cfg = state.config;
+    const me = state.me;
+    return html`<p class="muted">Rally is free and has no ads. Supporters pay for the server and get a few extras. None of them affect who gets into a group.</p>
+      <ul class="perks">${PERKS.map(([name, text]) => html`<li>${icon(name)}${text}</li>`)}</ul>
+      ${me?.supporter
+        ? html`<div class="callout callout-ok">${icon('check')}<div><strong>You’re a Rally Supporter. Thank you!</strong><span>Your perks are switched on.</span></div></div>`
+        : html`${cfg.supportUrl
+            ? html`<a class="btn btn-support btn-lg btn-block" href="${cfg.supportUrl}" target="_blank" rel="noopener">${icon('heart')}Become a supporter</a>`
+            : html`<p class="fine">Supporter sign-ups aren’t open yet.</p>`}
+          ${cfg.supporterPerks
+            ? me?.discord
+              ? html`<p class="fine">Perks follow the Supporter role in Rally’s Discord server, so subscribe with this same Discord account (@${me.discord.username}).</p>
+                <button type="button" class="btn btn-ghost btn-block" id="support-check" data-fk="support-check">I’ve subscribed, check again</button>`
+              : html`<p class="fine">Perks are linked through Discord. <a href="${discordLink()}">Sign in with Discord</a> first, then subscribe with that same account.</p>`
+            : ''}`}
+      ${note ? html`<p class="hint">${note}</p>` : ''}`;
+  };
+  openModal(html`${modalHead('Support Rally', 'heart')}<div id="support-body" class="stack">${body()}</div>`);
+  const root = document.getElementById('support-body');
+  root.addEventListener('click', async (event) => {
+    const button = event.target.closest('#support-check');
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try {
+      const { me } = await api('/me/supporter', { method: 'POST' });
+      setMe(me);
+      patch(root, body(me.supporter ? '' : 'No Supporter role yet. It can take a minute to arrive after you subscribe, so try again shortly.'));
+    } catch (err) {
+      patch(root, body(err.message));
+    }
+  });
+}
+
 export function confirmDialog({ title, body = '', confirm = 'Confirm', danger = false }) {
   return new Promise((resolve) => {
     let done = false;

@@ -153,6 +153,7 @@ export function createAuth(store) {
     if (token?.access) discord.revokeToken(token.access).catch(() => {});
     if (!user.gamertag) user.gamertag = (user.discord.globalName || user.discord.username).slice(0, 20);
     user.discord = null;
+    user.supporter = false; // the perk comes from a Discord role
     store.save();
   }
 
@@ -214,6 +215,7 @@ export function createAuth(store) {
       gamertag: user.gamertag || user.discord?.globalName || user.discord?.username || 'New player',
       avatar: user.discord?.avatar || null,
       verified: Boolean(user.discord),
+      supporter: Boolean(user.supporter),
       rep: repOf(user),
     };
   }
@@ -243,6 +245,7 @@ export function createAuth(store) {
       blockedUsers: user.blocked.map((id) => publicUser(db.users[id])).filter(Boolean),
       needsProfile: !user.gamertag,
       admin: isAdmin(user),
+      boostReadyAt: user.lastBoostAt ? user.lastBoostAt + 24 * HOUR : 0,
     };
   }
 

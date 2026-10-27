@@ -108,6 +108,17 @@ test('approval flow: request, accept, chat, launch, commend and end', async () =
   assert.equal((await player.post(`/api/groups/${group.id}/chat`, { text: 'gg' })).status, 410);
 });
 
+test('players can host 3 groups at once, and boosting is for supporters', async () => {
+  const host = await app.client().guest('BusyHost');
+  const first = await newGroup(host, { activity: 'Ranked 1' });
+  await newGroup(host, { activity: 'Ranked 2' });
+  await newGroup(host, { activity: 'Ranked 3' });
+  const fourth = await host.post('/api/groups', { gameId: 'halo-infinite', activity: 'Ranked 4', size: 4 });
+  assert.equal(fourth.status, 409);
+  assert.match(fourth.data.error, /become a supporter to host 5/);
+  assert.equal((await host.post(`/api/groups/${first.id}/boost`)).status, 403);
+});
+
 test('quick match joins the best open group, or starts one', async () => {
   const first = await app.client().guest('QuickA');
   const second = await app.client().guest('QuickB');

@@ -129,6 +129,21 @@ export function createParty({ store, auth, publish, system }) {
     if (group.discord.status === 'ready') return syncMember(group, user);
   }
 
+  // A restart that lost Rally's data (the free hosting plan does this when it sleeps)
+  // would leave party channels behind forever, so old untracked ones get deleted.
+  async function cleanup(groups) {
+    if (!enabled) return 0;
+    const active = new Set(groups.map((g) => g.discord?.channelId).filter(Boolean));
+    try {
+      const removed = await discord.deleteStaleChannels(active, (config.sessionHours + 1) * 3600_000);
+      if (removed) console.log(`[discord] Removed ${removed} leftover party channel${removed === 1 ? '' : 's'}.`);
+      return removed;
+    } catch (err) {
+      log('cleaning up leftover party channels failed', err);
+      return 0;
+    }
+  }
+
   let sweeping = false;
   async function sweep(groups) {
     if (!enabled || sweeping) return;
@@ -189,5 +204,5 @@ export function createParty({ store, auth, publish, system }) {
     };
   }
 
-  return { enabled, launch, syncMember, removeMember, close, retry, sweep };
+  return { enabled, launch, syncMember, removeMember, close, retry, sweep, cleanup };
 }
