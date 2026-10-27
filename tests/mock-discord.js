@@ -4,6 +4,7 @@ import http from 'node:http';
 export const GUILD_ID = '900000000000000001';
 export const BOT_ID = '900000000000000002';
 export const BOT_ROLE_ID = '900000000000000003';
+export const SUPPORTER_ROLE_ID = '900000000000000004';
 export const BOT_TOKEN = 'test-bot-token';
 export const CLIENT_ID = '123456789';
 export const CLIENT_SECRET = 'shh';
@@ -15,7 +16,12 @@ export const USERS = {
   bob: { id: '100000000000000002', username: 'bob.gg', global_name: 'Bob', avatar: 'abc123', discriminator: '0' },
   cara: { id: '100000000000000003', username: 'cara', global_name: null, avatar: null, discriminator: '0' },
   dave: { id: '100000000000000004', username: 'dave', global_name: 'Dave', avatar: null, discriminator: '0' },
+  erin: { id: '100000000000000005', username: 'erin', global_name: 'Erin', avatar: null, discriminator: '0' },
 };
+
+// Real Discord IDs carry their creation time, which Rally uses to find old channels.
+const DISCORD_EPOCH = 1420070400000n;
+export const snowflake = (time, sequence = 0) => String(((BigInt(time) - DISCORD_EPOCH) << 22n) + BigInt(sequence));
 
 export async function startMockDiscord() {
   const calls = [];
@@ -23,12 +29,13 @@ export async function startMockDiscord() {
     channels: new Map(),
     members: new Set(),
     tokens: new Map(),
+    memberRoles: new Map(), // Discord user ID -> role IDs
     failJoin: new Map(),
     failChannels: null,
     appId: CLIENT_ID,
     clientSecret: CLIENT_SECRET,
     botPermissions: BOT_PERMISSIONS,
-    nextId: 500000000000000000n,
+    sequence: 0,
   };
 
   const server = http.createServer(async (req, res) => {
@@ -49,7 +56,7 @@ export async function startMockDiscord() {
       res.writeHead(status, body === undefined ? {} : { 'Content-Type': 'application/json' });
       res.end(body === undefined ? undefined : JSON.stringify(body));
     };
-    const newId = () => String(state.nextId++);
+    const newId = () => snowflake(Date.now(), state.sequence++ % 4096);
     let m;
 
     // The consent screen: approve straight away as ?as=<user> (default alice).
@@ -90,12 +97,15 @@ export async function startMockDiscord() {
         roles: [
           { id: GUILD_ID, name: '@everyone', permissions: '0' },
           { id: BOT_ROLE_ID, name: 'Rally', permissions: state.botPermissions },
+          { id: SUPPORTER_ROLE_ID, name: 'Supporter', permissions: '0' },
         ],
       });
     }
 
-    if (req.method === 'GET' && route === `/guilds/${GUILD_ID}/members/${BOT_ID}`) {
-      return send(200, { user: { id: BOT_ID }, roles: [BOT_ROLE_ID] });
+    if (req.method === 'GET' && (m = route.match(new RegExp(`^/guilds/${GUILD_ID}/members/(\\d+)$`)))) {
+      if (m[1] === BOT_ID) return send(200, { user: { id: BOT_ID }, roles: [BOT_ROLE_ID] });
+      if (!state.members.has(m[1]) && !state.memberRoles.has(m[1])) return send(404, { message: 'Unknown Member', code: 10007 });
+      return send(200, { user: { id: m[1] }, roles: state.memberRoles.get(m[1]) || [] });
     }
 
     if (req.method === 'PUT' && (m = route.match(/^\/guilds\/(\d+)\/members\/(\d+)$/))) {

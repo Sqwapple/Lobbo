@@ -1,0 +1,33 @@
+# Render Blueprint. In Render: New > Blueprint > pick this repo, then paste the
+# four Discord values when asked. PUBLIC_URL and TRUST_PROXY are set automatically.
+#
+# This starts on the free plan, which sleeps after 15 idle minutes and forgets
+# its data when it does. Once supporters cover it, switch to always-on with saved
+# data: change "plan: free" to "plan: starter", uncomment the disk below, and add
+# DATA_DIR=/var/data to envVars (about $7.25/month).
+services:
+  - type: web
+    name: rally
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_BOT_TOKEN
+        sync: false
+      - key: DISCORD_GUILD_ID
+        sync: false
+    # disk:
+    #   name: rally-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

@@ -23,6 +23,7 @@ Other details:
 - You get browser notifications and a tab badge when the host accepts you, someone asks to join, the group fills, or a ready check starts.
 - Big focus outlines and plain buttons make it easy to drive with an Xbox controller in Edge.
 - There are no ads or trackers, and Discord tags are only shown to your own squad.
+- An optional Supporter tier (through Ko-fi) can pay the hosting bill. Its perks are cosmetic or convenience only, never pay-to-win.
 
 ## Run it
 
@@ -72,22 +73,38 @@ Limits to know about:
 - A Discord server holds 500 channels, so one hub supports about 500 parties at once. Channels are deleted when sessions end, and Rally makes overflow categories itself (50 channels each).
 - Set `DISCORD_PARTY_CHANNEL=text` if you'd rather have text channels than voice channels.
 
-## Deploying
+## Deploying on Render
 
-Any Node host with a persistent disk works (Render, Railway, Fly.io, a VPS). Set these environment variables:
+`render.yaml` sets everything up as a Render Blueprint.
 
-```
-NODE_ENV=production        # listens on 0.0.0.0
-PUBLIC_URL=https://your-domain.com
-TRUST_PROXY=true           # behind the host's HTTPS proxy
-SESSION_SECRET=<long random string>
-DATA_DIR=/data             # a mounted persistent disk
-# plus the DISCORD_* values
-```
+1. Sign up at https://render.com with your GitHub account.
+2. Click **New → Blueprint**, pick this repository, and paste the four `DISCORD_*` values when asked. Render fills in the site's address, a session secret and the proxy setting by itself.
+3. When the first deploy finishes, add `https://<your service>.onrender.com/auth/discord/callback` to your Discord app's OAuth2 redirects. The deploy log prints the exact URL.
+4. From then on, every push to the branch Render watches redeploys automatically.
 
-Remember to add `https://your-domain.com/auth/discord/callback` to the Discord app's redirects.
+**Free plan or Starter.** The Blueprint starts on the free plan. It sleeps after 15 minutes without visitors, and the next visitor waits up to a minute. Its disk isn't kept either, so it forgets accounts and groups whenever it sleeps or redeploys; people just sign in with Discord again. Rally keeps it awake while anyone has the site open, and removes Discord channels left over from a reset after a few hours. For always-on with saved data, switch to **Starter** with a disk (about $7.25/month) by following the comments at the top of `render.yaml`.
+
+Other hosts work too. Run `npm start` with `NODE_ENV=production`, `PUBLIC_URL`, `TRUST_PROXY=true`, `SESSION_SECRET`, `DATA_DIR` pointing at a persistent disk, and the `DISCORD_*` values.
 
 Data lives in memory and is saved to `DATA_DIR/db.json`. That's fine for one server process and thousands of players. If you outgrow it, `server/store.js` is the only file that needs to change (Postgres is the natural next step).
+
+## Supporters (Ko-fi)
+
+Rally can pay for its own hosting with an optional Supporter tier. Supporters get:
+
+- a Supporter heart next to their name,
+- a Boost that pins a group they host to the top of the board for an hour, once a day,
+- room to host 5 groups at once instead of 3.
+
+Payments never touch Rally. Ko-fi (or Patreon) gives supporters a role in your party server, and Rally checks for that role.
+
+1. Make a page at https://ko-fi.com and connect a payout method.
+2. In your party server, create a role called **Supporter** (Server Settings → Roles).
+3. On Ko-fi, turn on **Memberships**, add a tier such as "Rally Supporter" at $3/month, and add the Discord role reward: connect your server and pick the Supporter role. Ko-fi's own role has to sit above Supporter in the role list so it can hand the role out.
+4. Right-click the Supporter role in Server Settings → Roles → **Copy Role ID**. Put it in `DISCORD_SUPPORTER_ROLE_ID`, and your Ko-fi page in `SUPPORT_URL`, either in `.env` or in Render's **Environment** tab.
+5. To try the perks without paying, give yourself the Supporter role in Discord. Then click the heart in Rally's header and press **I've subscribed, check again**.
+
+Ko-fi keeps 5% of memberships, plus card fees. Three supporters at $3 a month covers Render's Starter plan.
 
 ## Moderation
 
@@ -112,6 +129,7 @@ server/
   demo.js       sample data for `npm run demo`
 public/         the web app (plain JavaScript modules, no build step)
 tests/          API tests, plus a fake Discord API to test the bot flow offline
+render.yaml     one-click setup on Render
 ```
 
 Edit `server/catalog.js` to add games or change activities and party sizes.

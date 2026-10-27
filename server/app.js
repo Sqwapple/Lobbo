@@ -182,6 +182,7 @@ export async function startServer() {
     url: `http://${host}:${port}`,
     port,
     store,
+    groups,
     async close() {
       groups.stop();
       hub.closeAll();

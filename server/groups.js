@@ -6,11 +6,16 @@ import { rateLimit } from './lib/ratelimit.js';
 import * as v from './validate.js';
 import { GAME_MAP, PLATFORMS, REGIONS, LANGUAGES, SKILLS, TAGS, COMMENDS, REPORT_REASONS, keys } from './catalog.js';
 import { createParty } from './party.js';
+import * as discord from './discord.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const MAX_HOSTED = 3;
+const SUPPORTER_MAX_HOSTED = 5;
+const BOOST_LENGTH = HOUR;
+const BOOST_COOLDOWN = DAY;
+const SUPPORTER_RECHECK = 10 * MINUTE;
 const MAX_ACTIVE = 8;
 const MAX_PENDING = 30;
 const CHAT_HISTORY = 200;
@@ -91,6 +96,7 @@ export function createGroups({ store, hub, auth }) {
       discordOnly: g.discordOnly,
       pendingCount: g.pending.length,
       discordParty: Boolean(g.discord?.channelId),
+      boostedUntil: g.boostedUntil > Date.now() ? g.boostedUntil : null,
     };
   }
 
@@ -221,6 +227,7 @@ export function createGroups({ store, hub, auth }) {
       stats: stats(),
       me: ctx.user ? auth.me(ctx.user) : null,
     });
+    if (ctx.user) checkSupporter(ctx.user).catch(() => {});
   }
 
   // ---- Helpers -------------------------------------------------------------
@@ -290,8 +297,10 @@ export function createGroups({ store, hub, auth }) {
     requireProfile(host);
     rateLimit(`create:${host.id}`, 6, 10 * MINUTE, 'You’ve made a lot of groups recently. Try again in a few minutes.');
     const active = activeGroupsOf(host.id);
-    if (active.filter((g) => g.hostId === host.id).length >= MAX_HOSTED) {
-      throw new HttpError(409, `You can host up to ${MAX_HOSTED} groups at once. End one first.`);
+    if (active.filter((g) => g.hostId === host.id).length >= (host.supporter ? SUPPORTER_MAX_HOSTED : MAX_HOSTED)) {
+      throw new HttpError(409, host.supporter
+        ? `You can host up to ${SUPPORTER_MAX_HOSTED} groups at once. End one first.`
+        : `You can host up to ${MAX_HOSTED} groups at once. End one first, or become a supporter to host ${SUPPORTER_MAX_HOSTED}.`);
     }
     if (active.length >= MAX_ACTIVE) throw new HttpError(409, `You’re already in ${MAX_ACTIVE} groups. Leave one first.`);
     const g = newGroupRecord({ ...parseGroup(body), hostId: host.id });
@@ -609,6 +618,51 @@ export function createGroups({ store, hub, auth }) {
     };
   }
 
+  // ---- Supporters ----------------------------------------------------------------
+
+  // Supporter status is a role in the party server that Ko-fi (or Patreon) hands out,
+  // so Rally never touches payments. Checked at sign-in, then at most every 10 minutes.
+  async function checkSupporter(user, { force = false } = {}) {
+    const roleId = config.discord.supporterRoleId;
+    let supporter = false;
+    if (party.enabled && roleId && user.discord) {
+      if (!force && Date.now() - (user.supporterCheckedAt || 0) < SUPPORTER_RECHECK) return Boolean(user.supporter);
+      user.supporterCheckedAt = Date.now();
+      try {
+        const member = await discord.getGuildMember(user.discord.id);
+        supporter = Boolean(member?.roles?.includes(roleId));
+      } catch (err) {
+        console.warn(`[supporters] Couldn't check ${user.discord.username}: ${err.message}`);
+        return Boolean(user.supporter);
+      }
+    }
+    if (Boolean(user.supporter) !== supporter) {
+      user.supporter = supporter;
+      store.save();
+      hub.toUser(user.id, 'me', auth.me(user));
+      refreshUser(user);
+    }
+    return supporter;
+  }
+
+  // Supporter perk: pin a group you host to the top of the board for an hour, once a day.
+  function boost(g, host) {
+    assertHost(g, host);
+    assertActive(g);
+    if (!host.supporter) throw new HttpError(403, 'Boosting is a Rally Supporter perk.');
+    if (g.memberIds.length >= g.size) throw new HttpError(409, 'Your group is already full.');
+    const readyAt = (host.lastBoostAt || 0) + BOOST_COOLDOWN;
+    if (Date.now() < readyAt) {
+      const hours = Math.ceil((readyAt - Date.now()) / HOUR);
+      throw new HttpError(429, `You can boost again in ${hours} hour${hours === 1 ? '' : 's'}.`);
+    }
+    host.lastBoostAt = Date.now();
+    g.boostedUntil = Date.now() + BOOST_LENGTH;
+    system(g, `${host.gamertag} boosted the group to the top of the board for an hour. ⚡`);
+    hub.toUser(host.id, 'me', auth.me(host));
+    publish(g);
+  }
+
   // ---- Quick Match -------------------------------------------------------------
 
   // Drops the player into the best open group for a game, or starts one others can join.
@@ -685,12 +739,23 @@ export function createGroups({ store, hub, auth }) {
         system(g, waiting.length ? `Ready check ended. Not ready: ${waiting.join(', ')}.` : 'Everyone is ready! ✅');
         publish(g);
       }
+      if (g.boostedUntil && now >= g.boostedUntil) {
+        g.boostedUntil = null;
+        publish(g);
+      }
     }
     for (const [key, session] of Object.entries(store.data.sessions)) if (session.expiresAt < now) delete store.data.sessions[key];
     party.sweep(Object.values(groups));
   }
   const sweeper = setInterval(sweep, 15_000);
   sweeper.unref();
+
+  // Leftover Discord channels: checked shortly after startup, then hourly.
+  const cleanupDiscord = () => party.cleanup(Object.values(groups));
+  const firstCleanup = setTimeout(cleanupDiscord, 20_000);
+  firstCleanup.unref();
+  const cleaner = setInterval(cleanupDiscord, HOUR);
+  cleaner.unref();
 
   return {
     hooks,
@@ -721,6 +786,13 @@ export function createGroups({ store, hub, auth }) {
       if (!g.memberIds.includes(user.id)) throw new HttpError(403, 'Join the group first.');
       return party.retry(g, user);
     },
-    stop: () => clearInterval(sweeper),
+    boost,
+    checkSupporter,
+    cleanupDiscord,
+    stop: () => {
+      clearInterval(sweeper);
+      clearTimeout(firstCleanup);
+      clearInterval(cleaner);
+    },
   };
 }

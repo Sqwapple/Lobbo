@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { state, setMe } from '../store.js';
 import { registerActions } from '../actions.js';
 import { monthYear } from '../format.js';
-import { setTitle, avatar, verifiedBadge, groupCard, label, toast, busy } from '../ui.js';
+import { setTitle, avatar, verifiedBadge, supporterBadge, groupCard, label, toast, busy } from '../ui.js';
 import { confirmDialog } from '../dialogs.js';
 
 let current = null;
@@ -54,7 +54,7 @@ export function userView(main, [id]) {
       <div class="panel profile-card">
         ${avatar(user, 'xl')}
         <div class="profile-text">
-          <h1>${user.gamertag}${user.verified ? verifiedBadge() : ''}</h1>
+          <h1>${user.gamertag}${user.supporter ? supporterBadge() : ''}${user.verified ? verifiedBadge() : ''}</h1>
           <p class="muted">${user.verified ? 'Discord linked' : 'Guest player'} · Joined ${monthYear(user.createdAt)} · ${icon('star')} ${user.rep} commend${user.rep === 1 ? '' : 's'}</p>
           ${user.bio ? html`<p class="bio">${user.bio}</p>` : ''}
           ${playerFacts(user)}

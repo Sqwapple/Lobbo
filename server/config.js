@@ -22,18 +22,23 @@ const num = (key, fallback) => {
 
 const port = num('PORT', 3000);
 const production = env('NODE_ENV') === 'production';
+// Render sets RENDER=true and RENDER_EXTERNAL_URL (the service's https address).
+const onRender = Boolean(env('RENDER'));
 const dataDir = path.resolve(ROOT, env('DATA_DIR', 'data'));
-const publicUrl = env('PUBLIC_URL', `http://localhost:${port}`).replace(/\/+$/, '');
+const publicUrl = env('PUBLIC_URL', env('RENDER_EXTERNAL_URL', `http://localhost:${port}`)).replace(/\/+$/, '');
+const supportUrl = env('SUPPORT_URL');
 
 export const config = {
   appName: env('APP_NAME', 'Rally'),
   port,
-  host: env('HOST', production ? '0.0.0.0' : '127.0.0.1'),
+  host: env('HOST', production || onRender ? '0.0.0.0' : '127.0.0.1'),
   publicUrl,
   production,
   secureCookies: publicUrl.startsWith('https://'),
   dataDir,
-  trustProxy: bool('TRUST_PROXY', false),
+  trustProxy: bool('TRUST_PROXY', onRender),
+  // Where people become supporters, e.g. a Ko-fi page. Only http(s) links are used.
+  supportUrl: /^https?:\/\//i.test(supportUrl) ? supportUrl : '',
   allowGuests: bool('ALLOW_GUESTS', true),
   seedDemo: bool('SEED_DEMO', false) || process.argv.includes('--demo'),
   rateLimits: bool('RATE_LIMITS', true),
@@ -48,6 +53,8 @@ export const config = {
     categoryId: env('DISCORD_CATEGORY_ID'),
     channelType: env('DISCORD_PARTY_CHANNEL', 'voice') === 'text' ? 'text' : 'voice',
     inviteUrl: env('DISCORD_INVITE_URL'),
+    // The role Ko-fi (or Patreon) gives paying supporters in the party server.
+    supporterRoleId: env('DISCORD_SUPPORTER_ROLE_ID'),
     // Overridable so the tests can point the app at a fake Discord.
     apiBase: env('DISCORD_API_BASE', 'https://discord.com/api/v10').replace(/\/+$/, ''),
     authorizeUrl: env('DISCORD_AUTHORIZE_URL', 'https://discord.com/oauth2/authorize'),

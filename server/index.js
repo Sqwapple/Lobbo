@@ -10,6 +10,9 @@ console.log(`\n  ${config.appName} is running at ${config.publicUrl === localUrl
 console.log(`  Guest accounts     ${config.allowGuests ? 'on' : 'off'}`);
 console.log(`  Discord sign-in    ${d.loginEnabled ? 'on' : 'off (set DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET)'}`);
 console.log(`  Discord parties    ${d.botEnabled ? `on (${d.channelType} channels)` : 'off (also set DISCORD_BOT_TOKEN and DISCORD_GUILD_ID)'}`);
+if (d.botEnabled) {
+  console.log(`  Supporter perks    ${d.supporterRoleId ? 'on' : 'off (set DISCORD_SUPPORTER_ROLE_ID)'}${d.supporterRoleId && !config.supportUrl ? ', but SUPPORT_URL is empty so nobody can sign up' : ''}`);
+}
 if (config.seedDemo) console.log('  Demo data          on (sample players and groups)');
 
 if (d.loginEnabled) console.log(`\n  OAuth redirect URL ${d.redirectUri}\n  (add this exact URL under OAuth2 > Redirects in the Discord developer portal)`);

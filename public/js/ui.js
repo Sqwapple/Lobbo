@@ -77,6 +77,10 @@ export function avatar(user, size = 'md') {
 
 export const verifiedBadge = () => html`<span class="vbadge" title="Discord linked">${discordIcon()}</span>`;
 
+export const supporterBadge = () => html`<span class="sbadge" title="Rally Supporter">${icon('heart')}</span>`;
+
+export const isBoosted = (g) => Boolean(g.boostedUntil && g.boostedUntil > Date.now());
+
 export const repBadge = (user) =>
   user?.rep ? html`<span class="rep" title="${user.rep} commends">${icon('star')}${user.rep}</span>` : '';
 
@@ -102,6 +106,7 @@ const platformText = (list) =>
 
 export function groupTags(g, max = 6) {
   const items = [];
+  if (isBoosted(g)) items.push(html`<span class="tag tag-boost">${icon('bolt')}Boosted</span>`);
   if (g.mic) items.push(html`<span class="tag">${icon('mic')}Mic</span>`);
   if (g.platforms?.length) items.push(html`<span class="tag">${icon('gamepad')}${platformText(g.platforms)}</span>`);
   if (g.region && g.region !== 'any') items.push(html`<span class="tag">${icon('globe')}${label('regions', g.region)}</span>`);
@@ -158,7 +163,7 @@ export function groupCard(g, { preview = false } = {}) {
   const host = g.members.find((m) => m.id === g.hostId);
   const info = preview ? { role: 'none', action: g.joinMode === 'approval' ? 'request' : 'join' } : joinInfo(g);
   const mine = ['host', 'member', 'pending'].includes(info.role);
-  return html`<article class="${cx('gcard', mine && 'gcard-mine', g.status === 'full' && 'gcard-full')}" style="--game:${gameColor(g.game.id)}">
+  return html`<article class="${cx('gcard', mine && 'gcard-mine', g.status === 'full' && 'gcard-full', isBoosted(g) && 'gcard-boosted')}" style="--game:${gameColor(g.game.id)}">
     ${preview ? '' : html`<a class="gcard-hit" href="/g/${g.id}" data-fk="card-${g.id}" aria-label="${g.game.name}: ${g.activity}. ${g.members.length} of ${g.size} players."></a>`}
     <header class="gcard-head">
       ${gameTile(g.game.id, g.game.name)}
@@ -172,7 +177,7 @@ export function groupCard(g, { preview = false } = {}) {
     ${groupTags(g, 5)}
     <footer class="gcard-foot">
       ${slots(g, 5)}
-      <span class="gcard-host">${host ? html`${icon('crown', 'icon-crown')}<span class="gcard-host-name">${host.gamertag}</span>${host.verified ? verifiedBadge() : ''}${repBadge(host)}` : ''}</span>
+      <span class="gcard-host">${host ? html`${icon('crown', 'icon-crown')}<span class="gcard-host-name">${host.gamertag}</span>${host.supporter ? supporterBadge() : ''}${host.verified ? verifiedBadge() : ''}${repBadge(host)}` : ''}</span>
       ${preview ? html`<span class="btn btn-primary btn-sm" aria-hidden="true">${info.action === 'request' ? 'Request' : 'Join'}</span>` : joinButton(g, info)}
     </footer>
   </article>`;

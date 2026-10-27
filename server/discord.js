@@ -224,6 +224,10 @@ export async function checkBotSetup() {
     return { ok: false, bot, problems };
   }
 
+  if (settings.supporterRoleId && !(guild.roles || []).some((role) => role.id === settings.supporterRoleId)) {
+    problems.push(`DISCORD_SUPPORTER_ROLE_ID doesn't match any role in "${guild.name}". In Server Settings → Roles, right-click the supporter role and choose Copy Role ID.`);
+  }
+
   try {
     const member = await request('GET', `/guilds/${settings.guildId}/members/${bot.id}`);
     let granted = 0n;
@@ -317,6 +321,27 @@ export const deleteChannel = (channelId) =>
 
 export const sendMessage = (channelId, message) =>
   request('POST', `/channels/${channelId}/messages`, { body: message });
+
+// The player's membership in the party server (with their role IDs), or null if they're not in it.
+export const getGuildMember = (discordUserId) =>
+  request('GET', `/guilds/${settings.guildId}/members/${discordUserId}`).catch(ignoreMissing);
+
+// Discord IDs encode when they were created.
+const DISCORD_EPOCH = 1420070400000n;
+const createdAt = (id) => Number((BigInt(id) >> 22n) + DISCORD_EPOCH);
+
+// Deletes party channels that nothing is tracking any more, e.g. after a restart lost
+// Rally's data. Only channels older than maxAgeMs go, so parties that are still running
+// (even on another copy of Rally) are left alone. Only Rally's own categories are touched.
+export async function deleteStaleChannels(activeIds, maxAgeMs) {
+  const channels = await request('GET', `/guilds/${settings.guildId}/channels`);
+  const prefix = `${config.appName} Parties`;
+  const categories = new Set(channels.filter((c) => c.type === 4 && c.name.startsWith(prefix)).map((c) => c.id));
+  const stale = channels.filter((c) =>
+    c.type !== 4 && categories.has(c.parent_id) && !activeIds.has(c.id) && Date.now() - createdAt(c.id) > maxAgeMs);
+  for (const channel of stale) await deleteChannel(channel.id);
+  return stale.length;
+}
 
 // Turns Discord error codes into something a player can act on.
 export function describeError(err) {
