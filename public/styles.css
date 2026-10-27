@@ -179,7 +179,7 @@ dl, dd { margin: 0; }
 .nav-link { padding: 8px 8px 6px; color: var(--text-2); font: 700 15px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; }
 .nav-link:hover { color: var(--text); }
 /* A highlighter stroke under the current page. */
-.nav-link.is-active { color: var(--text); background: linear-gradient(transparent 55%, var(--go) 55%, var(--go) 92%, transparent 92%); }
+.nav-link.is-active { color: var(--text); background: linear-gradient(transparent 80%, var(--go) 80%, var(--go) 95%, transparent 95%); }
 .header-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .live { display: inline-flex; align-items: center; gap: 8px; margin-right: 4px; color: var(--text-2); font: 700 13px/1 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
 .dot-live { display: inline-block; flex: none; width: 10px; height: 10px; border: 2px solid var(--outline); border-radius: 50%; background: var(--hot); animation: blink 1.8s ease-in-out infinite; }
