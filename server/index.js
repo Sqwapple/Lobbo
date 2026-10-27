@@ -13,6 +13,15 @@ console.log(`  Discord parties    ${d.botEnabled ? `on (${d.channelType} channel
 if (d.botEnabled) {
   console.log(`  Supporter perks    ${d.supporterRoleId ? 'on' : 'off (set DISCORD_SUPPORTER_ROLE_ID)'}${d.supporterRoleId && !config.supportUrl ? ', but SUPPORT_URL is empty so nobody can sign up' : ''}`);
 }
+console.log(`  Reports channel    ${config.reportsWebhook ? 'on (Discord webhook)' : 'off (set DISCORD_REPORTS_WEBHOOK to post reports to Discord)'}`);
+if (d.loginEnabled) {
+  const admins = [
+    d.botToken ? 'the Discord app’s owner' : '',
+    config.adminDiscordIds.length ? `${config.adminDiscordIds.length} from ADMIN_DISCORD_IDS` : '',
+  ].filter(Boolean).join(' and ');
+  console.log(`  Admins             ${admins || 'nobody yet (set ADMIN_DISCORD_IDS)'}. Admin panel: ${config.publicUrl}/admin`);
+}
+if (config.canonicalHost) console.log(`  Main address       ${config.publicUrl} (other addresses redirect here)`);
 if (config.seedDemo) console.log('  Demo data          on (sample players and groups)');
 
 if (d.loginEnabled) console.log(`\n  OAuth redirect URL ${d.redirectUri}\n  (add this exact URL under OAuth2 > Redirects in the Discord developer portal)`);

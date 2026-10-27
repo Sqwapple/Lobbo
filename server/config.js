@@ -27,12 +27,23 @@ const onRender = Boolean(env('RENDER'));
 const dataDir = path.resolve(ROOT, env('DATA_DIR', 'data'));
 const publicUrl = env('PUBLIC_URL', env('RENDER_EXTERNAL_URL', `http://localhost:${port}`)).replace(/\/+$/, '');
 const supportUrl = env('SUPPORT_URL');
+const reportsWebhook = env('DISCORD_REPORTS_WEBHOOK');
+// With PUBLIC_URL set (a custom domain, say), production sends visitors on any other address there.
+const canonicalHost = (() => {
+  if (!production || !env('PUBLIC_URL')) return '';
+  try {
+    return new URL(publicUrl).host;
+  } catch {
+    return '';
+  }
+})();
 
 export const config = {
   appName: env('APP_NAME', 'Lobbo'),
   port,
   host: env('HOST', production || onRender ? '0.0.0.0' : '127.0.0.1'),
   publicUrl,
+  canonicalHost,
   production,
   secureCookies: publicUrl.startsWith('https://'),
   dataDir,
@@ -45,6 +56,8 @@ export const config = {
   sessionHours: num('SESSION_HOURS', 6),
   sessionSecret: env('SESSION_SECRET') || loadOrCreateSecret(dataDir),
   adminDiscordIds: env('ADMIN_DISCORD_IDS').split(',').map((id) => id.trim()).filter(Boolean),
+  // A Discord channel webhook that receives every report and moderation action.
+  reportsWebhook: /^https?:\/\//i.test(reportsWebhook) ? reportsWebhook : '',
   discord: {
     clientId: env('DISCORD_CLIENT_ID'),
     clientSecret: env('DISCORD_CLIENT_SECRET'),
@@ -55,6 +68,8 @@ export const config = {
     inviteUrl: env('DISCORD_INVITE_URL'),
     // The role Ko-fi (or Patreon) gives paying supporters in the party server.
     supporterRoleId: env('DISCORD_SUPPORTER_ROLE_ID'),
+    // Filled in at startup: whoever owns the Discord app is an admin here too.
+    ownerIds: [],
     // Overridable so the tests can point the app at a fake Discord.
     apiBase: env('DISCORD_API_BASE', 'https://discord.com/api/v10').replace(/\/+$/, ''),
     authorizeUrl: env('DISCORD_AUTHORIZE_URL', 'https://discord.com/oauth2/authorize'),

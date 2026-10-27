@@ -32,6 +32,9 @@ export async function startMockDiscord() {
     memberRoles: new Map(), // Discord user ID -> role IDs
     failJoin: new Map(),
     failChannels: null,
+    webhooks: [], // what was posted to the reports webhook
+    failWebhook: null,
+    ownerId: USERS.alice.id, // whoever owns the Discord app
     appId: CLIENT_ID,
     clientSecret: CLIENT_SECRET,
     botPermissions: BOT_PERMISSIONS,
@@ -86,9 +89,18 @@ export async function startMockDiscord() {
       return user ? send(200, user) : send(401, { message: '401: Unauthorized', code: 0 });
     }
 
+    // A channel webhook: whoever has the URL can post, so there's no auth header.
+    if (req.method === 'POST' && /^\/api\/webhooks\/\d+\/[\w-]+$/.test(route)) {
+      if (state.failWebhook) return send(state.failWebhook.status, state.failWebhook.body);
+      state.webhooks.push(json);
+      return send(204);
+    }
+
     if (auth !== `Bot ${BOT_TOKEN}`) return send(401, { message: '401: Unauthorized', code: 0 });
 
-    if (req.method === 'GET' && route === '/oauth2/applications/@me') return send(200, { id: state.appId, name: 'Lobbo' });
+    if (req.method === 'GET' && route === '/oauth2/applications/@me') {
+      return send(200, { id: state.appId, name: 'Lobbo', owner: { id: state.ownerId, username: 'owner' } });
+    }
 
     if (req.method === 'GET' && route === `/guilds/${GUILD_ID}`) {
       return send(200, {

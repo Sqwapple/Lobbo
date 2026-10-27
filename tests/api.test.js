@@ -235,6 +235,19 @@ test('squad members get chat and notifications live', async () => {
   }
 });
 
+test('with a main address set, pages on other addresses redirect there (but the API stays put)', async () => {
+  const { config } = await import('../server/config.js');
+  config.canonicalHost = 'lobbo.example'; // what PUBLIC_URL=https://lobbo.example gives in production
+  try {
+    const page = await app.client().get('/players?q=nova');
+    assert.equal(page.status, 301);
+    assert.equal(page.headers.get('location'), `${config.publicUrl}/players?q=nova`);
+    assert.equal((await app.client().get('/api/health')).status, 200);
+  } finally {
+    config.canonicalHost = '';
+  }
+});
+
 test('pages get link previews, and static files are served safely', async () => {
   const host = await app.client().guest('PreviewHost');
   const group = await newGroup(host, { gameId: 'helldivers-2', activity: 'Major Order', description: 'Bring $& anti-tank <3' });

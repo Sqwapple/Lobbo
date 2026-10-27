@@ -8,6 +8,7 @@ import * as v from './validate.js';
 import { GAME_MAP, PLATFORMS, REGIONS, LANGUAGES, SKILLS, TAGS, COMMENDS, REPORT_REASONS, keys } from './catalog.js';
 import { createParty } from './party.js';
 import * as discord from './discord.js';
+import * as modlog from './modlog.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -561,6 +562,7 @@ export function createGroups({ store, hub, auth }) {
       expired: 'This group expired.',
       empty: 'Everyone left, so the group closed.',
       banned: 'A moderator closed this group.',
+      moderator: 'A moderator closed this group.',
     };
     system(g, messages[reason] || 'This group closed.');
     party.close(g).catch((err) => console.error('[party] close failed', err));
@@ -658,7 +660,7 @@ export function createGroups({ store, hub, auth }) {
     const target = body.userId ? users[body.userId] : null;
     const g = body.groupId ? groups[body.groupId] : null;
     if (!target && !g) throw new HttpError(400, 'Choose a player or group to report.');
-    store.data.reports.push({
+    const entry = {
       id: randomId(10),
       at: Date.now(),
       by: user.id,
@@ -666,13 +668,25 @@ export function createGroups({ store, hub, auth }) {
       groupId: g?.id || null,
       reason,
       details,
+      status: 'open',
       // Keep the evidence, since groups and chats are deleted after a few days.
       evidence: g
         ? { game: g.gameName, activity: g.activity, description: g.description, chat: g.chat.filter((m) => !target || m.userId === target.id).slice(-20) }
         : null,
-    });
+    };
+    store.data.reports.push(entry);
     if (store.data.reports.length > 5000) store.data.reports.splice(0, store.data.reports.length - 5000);
     store.save();
+
+    const label = REPORT_REASONS.find(([key]) => key === reason)[1];
+    modlog.postReport({ report: entry, reason: label, reporter: user, target, nameOf: (id) => users[id]?.gamertag || 'Player' });
+    // Admins with the site open get a heads-up too.
+    for (const admin of Object.values(users)) {
+      if (auth.isAdmin(admin)) {
+        notify(admin.id, { kind: 'report', title: 'New report', body: `${label}${target ? `: ${target.gamertag}` : ''}`, href: '/admin?tab=reports' });
+      }
+    }
+    return entry;
   }
 
   function ban(admin, userId) {
@@ -688,6 +702,24 @@ export function createGroups({ store, hub, auth }) {
     }
     for (const [key, session] of Object.entries(store.data.sessions)) if (session.userId === userId) delete store.data.sessions[key];
     store.save();
+  }
+
+  function unban(admin, userId) {
+    if (!auth.isAdmin(admin)) throw new HttpError(403, 'Admins only.');
+    const target = users[userId];
+    if (!target) throw new HttpError(404, 'Player not found.');
+    target.banned = false;
+    store.save();
+  }
+
+  // An admin ending a group early. Everyone in it is told, and its Discord channel goes.
+  function forceClose(admin, g) {
+    if (!auth.isAdmin(admin)) throw new HttpError(403, 'Admins only.');
+    assertActive(g);
+    for (const id of g.memberIds) {
+      notify(id, { kind: 'closed', groupId: g.id, title: 'Group closed', body: `A moderator closed your ${g.gameName} group.` });
+    }
+    close(g, 'moderator');
   }
 
   // Re-broadcast a player's groups after their name, avatar or reputation changes.
@@ -947,6 +979,8 @@ export function createGroups({ store, hub, auth }) {
     commend,
     report,
     ban,
+    unban,
+    forceClose,
     refreshUser,
     profile,
     recentFor,
