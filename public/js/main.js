@@ -16,23 +16,41 @@ import { groupView } from './views/group.js';
 import { createView } from './views/create.js';
 import { profileView } from './views/profile.js';
 import { userView } from './views/user.js';
+import { playersView } from './views/players.js';
 
 setRoutes([
   { pattern: /^\/$/, view: browseView },
   { pattern: /^\/g\/([A-Za-z0-9]+)\/?$/, view: groupView },
   { pattern: /^\/create\/?$/, view: createView },
+  { pattern: /^\/players\/?$/, view: playersView },
   { pattern: /^\/profile\/?$/, view: profileView },
   { pattern: /^\/u\/([A-Za-z0-9-]+)\/?$/, view: userView },
 ]);
 
+// ---- Theme -----------------------------------------------------------------------
+
+// theme.js applies a saved choice before the page paints; without one we follow the device.
+const currentTheme = () =>
+  document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem('lobbo.theme', theme);
+  } catch {
+    // storage blocked: the choice lasts until the page is closed
+  }
+}
+
 // ---- Header ----------------------------------------------------------------------
 
-const myGroups = () =>
-  [...state.details.values()].filter((d) => d.status !== 'closed' && ['host', 'member', 'pending'].includes(d.role));
+const ROLE_TEXT = { host: 'Hosting', member: 'Joined', pending: 'Requested', invited: 'Invited' };
 
-// Things waiting on me: join requests to review, ready checks to answer.
+const myGroups = () => [...state.details.values()].filter((d) => d.status !== 'closed' && d.role in ROLE_TEXT);
+
+// Things waiting on me: invites, join requests to review, ready checks to answer.
 function attentionOf(d) {
-  let count = d.role === 'host' ? d.pending?.length || 0 : 0;
+  let count = d.role === 'host' ? d.pending?.length || 0 : d.role === 'invited' ? 1 : 0;
   const check = d.readyCheck;
   if (check && !check.doneAt && check.expiresAt > Date.now() && check.responses?.[state.me?.id] === undefined) count += 1;
   return count;
@@ -43,15 +61,17 @@ function headerHtml() {
   const mine = myGroups();
   const attention = mine.reduce((sum, d) => sum + attentionOf(d), 0);
   const path = location.pathname;
+  const dark = currentTheme() === 'dark';
   return html`<div class="header-inner">
     <a class="brand" href="/" data-fk="brand">${logo()}<span>${state.config.appName}</span></a>
     <nav class="nav" aria-label="Main">
-      <a class="${cx('nav-link', path === '/' && 'is-active')}" href="/" data-fk="nav-browse">Browse</a>
-      <a class="${cx('nav-link', path === '/create' && 'is-active')}" href="/create" data-fk="nav-create">Create</a>
+      <a class="${cx('nav-link', (path === '/' || path.startsWith('/g/')) && 'is-active')}" href="/" data-fk="nav-browse">Groups</a>
+      <a class="${cx('nav-link', (path === '/players' || path.startsWith('/u/')) && 'is-active')}" href="/players" data-fk="nav-players">Players</a>
     </nav>
     <div class="header-actions">
-      <span class="live" id="live-count" title="Players online right now"><span class="dot-live" aria-hidden="true"></span>${state.stats.online} online</span>
-      <button type="button" class="btn btn-primary btn-sm" data-action="quick-match" data-fk="h-quick">${icon('bolt')}<span class="hide-narrow">Quick Match</span></button>
+      <span class="live" id="live-count" title="People with ${appName()} open right now"><span class="dot-live" aria-hidden="true"></span>${state.stats.online} online</span>
+      <a class="btn btn-primary btn-sm hide-narrow" href="/create" data-fk="h-post">${icon('plus')}Post a group</a>
+      <button type="button" class="icon-btn" data-action="toggle-theme" data-fk="h-theme" aria-label="${dark ? 'Use the light theme' : 'Use the dark theme'}" title="${dark ? 'Light theme' : 'Dark theme'}">${icon(dark ? 'sun' : 'moon')}</button>
       ${state.config.supportUrl || state.config.supporterPerks
         ? html`<button type="button" class="${cx('icon-btn', 'support-btn', me?.supporter && 'is-supporter')}" data-action="open-support" data-fk="h-support" aria-label="Support ${appName()}" title="Support ${appName()}">${icon('heart')}</button>`
         : ''}
@@ -60,9 +80,23 @@ function headerHtml() {
             ${icon('users')}${mine.length ? html`<span class="${cx('badge', attention && 'badge-hot')}">${attention || mine.length}</span>` : ''}
           </button>
           <a class="me-chip" href="/profile" data-fk="h-me" aria-label="Your profile">${avatar(me, 'sm')}<span class="hide-narrow">${me.gamertag}</span></a>`
-        : html`<button type="button" class="btn btn-ghost btn-sm" data-action="sign-in" data-fk="h-signin">Sign in</button>`}
+        : html`<button type="button" class="btn btn-sm" data-action="sign-in" data-fk="h-signin">Sign in</button>`}
     </div>
   </div>`;
+}
+
+// Phones: the main links as a tab bar along the bottom.
+function tabbarHtml() {
+  const path = location.pathname;
+  const me = state.me;
+  const tab = (href, name, text, on, extra = '') =>
+    html`<a class="${cx('tab', on && 'is-active', href === '/create' && 'tab-post')}" href="${href}" ${on ? html`aria-current="page"` : ''}>${icon(name)}${text}${extra}</a>`;
+  return html`${tab('/', 'grid', 'Groups', path === '/' || path.startsWith('/g/'))}
+    ${tab('/players', 'users', 'Players', path === '/players' || path.startsWith('/u/'))}
+    ${tab('/create', 'plus', 'Post', path === '/create')}
+    ${me
+      ? tab('/profile', 'user', 'You', path === '/profile')
+      : html`<button type="button" class="tab" data-action="sign-in">${icon('user')}Sign in</button>`}`;
 }
 
 function squadsHtml() {
@@ -71,18 +105,19 @@ function squadsHtml() {
     ${mine.length
       ? html`<ul>${mine.map((d) => {
           const attention = attentionOf(d);
-          const role = d.role === 'host' ? 'Hosting' : d.role === 'pending' ? 'Requested' : d.status === 'launched' ? 'Playing' : 'Joined';
+          const role = d.role === 'member' && d.status === 'launched' ? 'Playing' : ROLE_TEXT[d.role];
           return html`<li><a class="squad-link" href="/g/${d.id}">
             ${gameTile(d.game.id, d.game.name, 'sm')}
             <span class="squad-text"><strong>${d.activity}</strong><small>${d.game.name} · ${role} · ${d.members.length}/${d.size}</small></span>
             ${attention ? html`<span class="badge badge-hot">${attention}</span>` : ''}
           </a></li>`;
         })}</ul>`
-      : html`<p class="muted">You’re not in any groups yet.</p><button type="button" class="btn btn-primary btn-sm btn-block" data-action="quick-match">${icon('bolt')}Quick Match</button>`}`;
+      : html`<p class="muted">You’re not in any groups yet.</p><button type="button" class="btn btn-primary btn-sm btn-block" data-action="quick-match">${icon('bolt')}Find me a group</button>`}`;
 }
 
 function renderHeader() {
   patch(document.getElementById('header'), headerHtml());
+  patch(document.getElementById('tabbar'), tabbarHtml());
   const pop = document.getElementById('squads-pop');
   if (!pop.hidden) patch(pop, squadsHtml());
 }
@@ -109,6 +144,10 @@ registerActions({
   'quick-match': (el) => openQuickMatch(el.dataset.game || ''),
   'open-support': () => openSupport(),
   'toggle-squads': () => toggleSquads(),
+  'toggle-theme'() {
+    setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+    renderHeader();
+  },
   copy: (el) => copyText(el.dataset.copy, el.dataset.what || 'Text'),
   reload: () => location.reload(),
   async join(el) {
@@ -121,7 +160,7 @@ registerActions({
     if (group.role === 'pending') {
       toast({ title: 'Request sent', body: 'The host will review it. We’ll let you know.', kind: 'success' });
     } else {
-      toast({ title: 'You’re in! 🎮', body: `${group.game.name}: ${group.activity}`, kind: 'success' });
+      toast({ title: 'You’re in', body: `${group.game.name}: ${group.activity}`, kind: 'success' });
       if (location.pathname !== `/g/${id}`) navigate(`/g/${id}`);
     }
     maybeAskNotifications();
@@ -163,6 +202,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('popstate', onPopState);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderHeader());
 document.addEventListener('routechange', () => {
   toggleSquads(false);
   renderHeader();
@@ -187,7 +227,7 @@ on('connection', () => {
 
 on('notify', (note) => {
   const onPage = note.groupId && location.pathname === `/g/${note.groupId}`;
-  const kind = ['declined', 'kicked'].includes(note.kind) ? 'warn' : ['accepted', 'commend', 'launch'].includes(note.kind) ? 'success' : 'info';
+  const kind = ['declined', 'kicked', 'invite-declined'].includes(note.kind) ? 'warn' : ['accepted', 'commend', 'launch'].includes(note.kind) ? 'success' : 'info';
   toast({
     title: note.title,
     body: note.body,

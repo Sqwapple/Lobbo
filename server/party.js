@@ -189,14 +189,14 @@ export function createParty({ store, auth, publish, system }) {
         {
           title: `${group.gameName} — ${group.activity}`.slice(0, 256),
           url: `${config.publicUrl}/g/${group.id}`,
-          color: 0x3be07a,
+          color: 0xff5b35,
           description: [group.description ? `> ${escapeMarkdown(group.description).replace(/\n/g, '\n> ')}` : '', squad.join('\n')]
             .filter(Boolean)
             .join('\n\n')
             .slice(0, 4000),
           fields: [
             { name: 'Starts', value: startAt ? `<t:${startAt}:F> (<t:${startAt}:R>)` : 'Now', inline: true },
-            { name: 'Gamertags', value: members.map((user) => `\`${user.gamertag}\``).join(' ').slice(0, 1024) || '—', inline: true },
+            { name: 'Player names', value: members.map((user) => `\`${user.gamertag}\``).join(' ').slice(0, 1024) || '—', inline: true },
           ],
           footer: { text: 'This channel is temporary. It’s deleted when the session ends.' },
         },

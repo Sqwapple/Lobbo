@@ -10,10 +10,10 @@ import { patch, setTitle, gameTile, groupCard, options, toast, maybeAskNotificat
 const MAX_TAGS = 5;
 
 export function createView(main, _params, query) {
-  setTitle('Create a group');
+  setTitle('Post a group');
   if (!state.me) {
     main.innerHTML = String(html`<section class="page narrow"><div class="panel center-panel">
-      <h1>Create a group</h1>
+      <h1>Post a group</h1>
       <p class="muted">Sign in to post a group. It takes five seconds and there’s no email needed.</p>
       <button type="button" class="btn btn-primary btn-lg" data-action="sign-in">Sign in to continue</button>
     </div></section>`);
@@ -32,7 +32,7 @@ export function createView(main, _params, query) {
     startAt: '',
     description: '',
     joinMode: 'open',
-    platforms: me.platforms?.length ? [...me.platforms] : ['series'],
+    platforms: [...(me.platforms || [])],
     region: me.region || 'any',
     language: me.languages?.[0] || 'any',
     mic: Boolean(me.mic),
@@ -107,7 +107,7 @@ export function createView(main, _params, query) {
 
   const reqsHtml = () => {
     const c = state.catalog;
-    return html`<div class="field"><span>Platforms</span><div class="chips">${c.platforms.map(([key, text]) => html`<button type="button" class="${cx('chip', form.platforms.includes(key) && 'is-on')}" data-toggle-list="platforms" data-value="${key}" aria-pressed="${form.platforms.includes(key)}" data-fk="plat-${key}">${text}</button>`)}</div></div>
+    return html`<div class="field"><span>Platforms <em>(none picked means any)</em></span><div class="chips">${c.platforms.map(([key, text]) => html`<button type="button" class="${cx('chip', form.platforms.includes(key) && 'is-on')}" data-toggle-list="platforms" data-value="${key}" aria-pressed="${form.platforms.includes(key)}" data-fk="plat-${key}">${text}</button>`)}</div></div>
       <div class="grid-3">
         <label class="field"><span>Region</span><select data-field="region">${options(c.regions, form.region)}</select></label>
         <label class="field"><span>Language</span><select data-field="language">${options(c.languages, form.language)}</select></label>
@@ -141,7 +141,7 @@ export function createView(main, _params, query) {
     return html`<span class="preview-label">Preview</span>
       ${groupCard({
         id: 'preview',
-        game: { id: form.gameId || 'other', name: form.gameId === 'other' ? form.gameName || 'Your game' : game?.name || 'Pick a game' },
+        game: { id: form.gameId, name: form.gameId === 'other' ? form.gameName || 'Your game' : game?.name || 'Pick a game' },
         activity: form.activity || 'Pick an activity',
         description: form.description,
         size: form.size,
@@ -166,8 +166,8 @@ export function createView(main, _params, query) {
   main.innerHTML = String(html`<section class="page create">
     <header class="page-head">
       <a class="back" href="/">${icon('back')}All groups</a>
-      <h1>Create a group</h1>
-      <p class="muted">Post it and it’s live on the board for everyone, instantly.</p>
+      <h1>Post a group</h1>
+      <p>Say what you’re playing and how many seats you need. It shows up on the board for everyone straight away.</p>
     </header>
     <div class="create-layout">
       <form id="create-form" class="create-form" novalidate>
@@ -330,7 +330,7 @@ export function createView(main, _params, query) {
         },
       });
       mergeDetail(group);
-      toast({ title: 'Your group is live! 🎉', body: 'Share the link to fill it even faster.', kind: 'success' });
+      toast({ title: 'Your group is up', body: 'Invite people you’ve played with, or share the link to fill it faster.', kind: 'success' });
       maybeAskNotifications();
       navigate(`/g/${group.id}`);
     } catch (err) {

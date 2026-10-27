@@ -49,9 +49,9 @@ export async function startServer() {
 
   // The page shell, with title and link-preview tags so shared group links unfurl nicely in Discord.
   function renderIndex(ctx) {
-    let title = `${config.appName}: find your squad`;
-    let description = `Live looking-for-group for Xbox players. Find a squad in seconds, no app to install.${
-      config.discord.botEnabled ? ' Full groups get their own private Discord channel automatically.' : ''
+    let title = `${config.appName}: find people to play with`;
+    let description = `Find people to play with on PC, PlayStation, Xbox, Switch and mobile. Post a group or join one in seconds, right in your browser.${
+      config.discord.botEnabled ? ' Full groups get their own private Discord voice channel automatically.' : ''
     }`;
     const match = ctx.path.match(/^\/g\/([A-Za-z0-9]+)\/?$/);
     const group = match && store.data.groups[match[1]];
@@ -69,6 +69,8 @@ export async function startServer() {
       `<meta property="og:description" content="${escapeHtml(description)}">`,
       '<meta property="og:type" content="website">',
       `<meta property="og:url" content="${escapeHtml(config.publicUrl + ctx.path)}">`,
+      `<meta property="og:image" content="${escapeHtml(`${config.publicUrl}/og-image.png`)}">`,
+      `<meta property="og:image:alt" content="${escapeHtml(`${config.appName} logo`)}">`,
       '<meta name="twitter:card" content="summary">',
     ].join('\n    ');
     // Replacer functions, so "$&" in a group description is never treated as a pattern.
@@ -82,13 +84,17 @@ export async function startServer() {
 
   function sendManifest(res) {
     sendJson(res, 200, {
-      name: `${config.appName}: find your squad`,
+      name: `${config.appName}: find people to play with`,
       short_name: config.appName,
       start_url: '/',
       display: 'standalone',
-      background_color: '#0b0d10',
-      theme_color: '#0b0d10',
-      icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+      background_color: '#f3efe4',
+      theme_color: '#f3efe4',
+      icons: [
+        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      ],
     });
   }
 

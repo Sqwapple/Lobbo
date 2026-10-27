@@ -1,6 +1,6 @@
-# Lobbo: web LFG for Xbox players
+# Lobbo: find people to play with
 
-A modern, browser-based take on Xbox's Looking for Group. Nothing to install: it runs on a phone, a PC, or the Edge browser on an Xbox. When a group fills up, the bot drops the whole squad into a private Discord channel automatically.
+A looking-for-group site for PC, console and mobile players. Post what you're playing and let the empty seats fill up, or grab a seat in someone else's group. Nothing to install: it runs in any browser, from a gaming PC to a phone to the browser on a console. When a group fills up, the bot drops the whole squad into a private Discord voice channel automatically.
 
 The site's name is a single setting, `APP_NAME`. If you change it, also rename the "Lobbo Parties" category in your Discord server to match, because Lobbo finds its party channels by that category name.
 
@@ -8,10 +8,12 @@ The site's name is a single setting, `APP_NAME`. If you change it, also rename t
 
 | | Lobbo | Typical LFG sites/apps |
 |---|---|---|
-| Install | None. Any browser, including Edge on Xbox | App download (GamerLink) |
-| Board | Live: groups, slots and chat update instantly | Refresh, re-post, "bump" to stay visible |
-| Finding a group | **Quick Match** joins the best open group, or starts one others land in | Scroll and hope |
-| After you match | Private Discord channel made for the squad, or one-click Discord/gamertag sharing | Swap tags in comments or DMs |
+| Install | None. Any browser on PC, phone or console | App download (GamerLink) |
+| Platforms | PC, PlayStation, Xbox, Switch, mobile and cloud, with crossplay filters | Often one platform per site |
+| Board | Live: groups, seats and chat update instantly | Refresh, re-post, "bump" to stay visible |
+| Finding a group | **Find me a group** (Quick Match) joins the best open group, or starts one others land in | Scroll and hope |
+| After you match | Private Discord channel made for the squad, or one-click Discord and player-name sharing | Swap tags in comments or DMs |
+| Playing again | **Recent group members** (like a "recently played with" list), player search, and invites that skip the approval queue | Add everyone as a friend on every platform |
 | Coordination | Group chat, ready check, scheduled sessions in everyone's own time zone, calendar export | Usually none |
 | Trust | Approve-to-join, commends/reputation, Discord-verified badges, 18+ and Discord-only groups, block and report | Mostly none |
 | Sharing | Group links unfurl with a preview in Discord | Plain links |
@@ -20,8 +22,9 @@ Other details:
 
 - Group sizes default to each activity's usual party size, e.g. a Destiny raid is 6.
 - Groups that are already playing can backfill: new joiners go straight into the live party.
-- You get browser notifications and a tab badge when the host accepts you, someone asks to join, the group fills, or a ready check starts.
-- Big focus outlines and plain buttons make it easy to drive with an Xbox controller in Edge.
+- Everyone in a launched party lands in each other's **Recent group members** list on the Players page, newest first. Hosts can invite them, or anyone found by name, from the group page. Players choose who may invite them: anyone, only people they've played with, or nobody.
+- You get browser notifications and a tab badge when the host accepts you, someone asks to join or invites you, the group fills, or a ready check starts.
+- Light and dark themes (it follows the device, and there's a switch in the header). Big focus outlines and plain buttons make it easy to drive with a controller in a console browser.
 - There are no ads or trackers, and Discord tags are only shown to your own squad.
 - An optional Supporter tier (through Ko-fi) can pay the hosting bill. Its perks are cosmetic or convenience only, never pay-to-win.
 
@@ -38,7 +41,7 @@ npm run demo
 
 `npm run demo` fills the board with sample players and groups whose hosts accept requests automatically, so you can try every flow by yourself. Use `npm start` for a clean board, `npm run dev` to restart automatically when server files change, and `npm test` to run the test suite.
 
-Without any Discord settings, the site runs in **guest mode**: players pick a gamertag, chat in the group, and share their Discord with the squad in one click.
+Without any Discord settings, the site runs in **guest mode**: players pick a player name, chat in the group, and share their Discord with the squad in one click.
 
 ## Discord: can it put everyone in a group chat?
 
@@ -48,11 +51,11 @@ Without any Discord settings, the site runs in **guest mode**: players pick a ga
 
 1. Players click **Continue with Discord**. They approve the `identify` and `guilds.join` permissions once.
 2. When a group fills (or the host presses Launch), the bot adds everyone to your **party hub server** using that permission. They don't need an invite.
-3. The bot creates a **private voice channel with built-in text chat** that only the squad can see, then @mentions them with the squad list, gamertags and start time in each player's own time zone.
+3. The bot creates a **private voice channel with built-in text chat** that only the squad can see, then @mentions them with the squad list, player names and start time in each player's own time zone.
 4. Late joiners are added to the channel, leavers lose access, and the channel is deleted when the host ends the session or after `SESSION_HOURS`.
 5. Players who aren't on Discord, or whose add failed (for example because they're already in Discord's maximum number of servers), get a clear message and a **Retry** button. The on-site chat and **Share my Discord** button always work as a fallback.
 
-Xbox players can join Discord voice from their console, so the party channel doubles as party chat.
+Discord voice works on PC, phones, and Xbox and PlayStation consoles, so the party channel doubles as party chat whatever people play on.
 
 ### Setting it up (about 10 minutes)
 
@@ -120,7 +123,8 @@ server/
   index.js      startup and console output
   app.js        HTTP server, security headers, page metadata for link previews
   routes.js     the JSON API
-  groups.js     groups, joining, approvals, chat, ready checks, commends, Quick Match
+  groups.js     groups, joining, approvals, invites, chat, ready checks, commends, Quick Match,
+                recent group members and player search
   party.js      turns a launched group into a Discord channel and keeps it in sync
   discord.js    Discord REST + OAuth client
   auth.js       sessions, guest accounts, Sign in with Discord, profiles
@@ -137,7 +141,7 @@ Edit `server/catalog.js` to add games or change activities and party sizes.
 
 ## Ideas for next steps
 
-- **Verified gamertags**: Sign in with Microsoft, using the Xbox Live user token, so gamertags can't be faked.
+- **Linked game accounts**: Steam, Xbox and PlayStation sign-in, so player names can't be faked and squads can add each other in one click.
 - **Web push**, so notifications arrive even when the tab is closed.
 - **Discord slash commands** (`/lfg`) so people can post and join from inside the hub server.
 - Postgres and multiple server instances for large scale.

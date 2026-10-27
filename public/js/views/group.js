@@ -9,7 +9,7 @@ import {
   patch, setTitle, label, gameTile, gameColor, avatar, verifiedBadge, supporterBadge, repBadge, whenBadge, statusPill,
   groupTags, joinInfo, isBoosted, toast, busy, shareGroup, downloadCalendar, appName,
 } from '../ui.js';
-import { confirmDialog, openReport, openEditGroup, askDiscordHandle } from '../dialogs.js';
+import { confirmDialog, openReport, openEditGroup, askDiscordHandle, openInviteFor } from '../dialogs.js';
 
 let page = null; // the mounted group page, so actions can reach its data
 
@@ -28,18 +28,20 @@ function headHtml(g) {
   const host = g.members.find((m) => m.id === g.hostId);
   return html`<a class="back" href="/">${icon('back')}All groups</a>
     <div class="ghead">
-      ${gameTile(g.game.id, g.game.name, 'lg')}
-      <div class="ghead-text">
+      <div class="ghead-band">
+        ${gameTile(g.game.id, g.game.name, 'sm')}
         <span class="ghead-game">${g.game.name}</span>
+        <div class="ghead-share">
+          ${IN_PARTY.includes(g.role) ? html`<a class="btn btn-sm show-narrow" href="#g-chat">${icon('chat')}Chat</a>` : ''}
+          <button type="button" class="btn btn-sm" data-action="share-group" data-fk="share">${icon('share')}Share</button>
+        </div>
+      </div>
+      <div class="ghead-body">
         <h1>${g.activity}</h1>
         <div class="ghead-meta">
           ${statusPill(g)}${isBoosted(g) ? html`<span class="status status-boost">${icon('bolt')}Boosted</span>` : ''}${whenBadge(g.startAt)}
           ${host ? html`<span class="muted">Hosted by <a href="/u/${host.id}">${host.gamertag}</a></span>` : ''}
         </div>
-      </div>
-      <div class="ghead-share row">
-        ${IN_PARTY.includes(g.role) ? html`<a class="btn btn-ghost btn-sm show-narrow" href="#g-chat">${icon('chat')}Chat</a>` : ''}
-        <button type="button" class="btn btn-ghost btn-sm" data-action="share-group" data-fk="share">${icon('share')}Share</button>
       </div>
     </div>`;
 }
@@ -83,6 +85,7 @@ function actionsHtml(g) {
     const enough = g.members.length >= 2;
     return html`<div class="host-bar">
         ${launched ? '' : html`<button type="button" class="btn btn-primary" data-action="launch" data-fk="launch" ${enough ? '' : 'disabled'}>${icon('rocket')}Launch party${g.members.length < g.size ? ` (${g.members.length}/${g.size})` : ''}</button>`}
+        ${g.members.length < g.size ? html`<button type="button" class="btn" data-action="invite-players" data-fk="invite">${icon('user-plus')}Invite players</button>` : ''}
         <button type="button" class="btn btn-ghost" data-action="ready-check" data-fk="ready-check" ${enough && !activeCheck(g) ? '' : 'disabled'}>${icon('check')}Ready check</button>
         ${boostButton(g)}
         <button type="button" class="btn btn-ghost" data-action="edit-group" data-fk="edit">${icon('edit')}Edit</button>
@@ -105,6 +108,14 @@ function actionsHtml(g) {
   if (g.role === 'pending') {
     return html`<div class="callout callout-wait">${icon('clock')}<div><strong>Request sent</strong><span>Waiting for the host to let you in. We’ll notify you.</span></div></div>
       <button type="button" class="btn btn-ghost" data-action="leave" data-fk="leave">Cancel request</button>`;
+  }
+  if (g.role === 'invited' && !info.blocked) {
+    const by = g.invite?.by;
+    return html`<div class="callout callout-invite">${by ? avatar(by, 'md') : icon('user-plus')}<div><strong>${by ? `${by.gamertag} invited you` : 'You’re invited'}</strong><span>No need to wait for approval. Jump in if you’re free.</span></div></div>
+      <div class="row">
+        <button type="button" class="btn btn-primary btn-lg" data-action="join" data-id="${g.id}" data-fk="join">${icon('plus')}Join group</button>
+        <button type="button" class="btn btn-ghost btn-lg" data-action="decline-invite" data-fk="decline-invite">No thanks</button>
+      </div>`;
   }
   if (info.blocked) {
     return html`<div class="callout callout-warn">${icon('lock')}<div><strong>${info.blocked}</strong><span>${info.reason || ''}</span></div></div>
@@ -171,8 +182,8 @@ function partyHtml(g) {
   if (!IN_PARTY.includes(g.role)) {
     return html`<h2 class="panel-title">${discordIcon()}Party up</h2>
       <p class="muted">${cfg.discordParties
-        ? 'When the party launches, the squad gets its own private Discord channel. No group DMs or friend requests needed.'
-        : 'Squad members share their Discord and gamertags in the group chat with one click.'}</p>`;
+        ? 'When the party launches, the squad gets its own private Discord voice channel. No group DMs or friend requests needed.'
+        : 'Squad members share their Discord and player names in the group chat with one click.'}</p>`;
   }
   const contacts = g.contacts || {};
   const me = state.me;
@@ -210,12 +221,12 @@ function membersHtml(g) {
       </span>
     </a>
     ${check ? html`<span class="${cx('ready-dot', check.responses[m.id] === true && 'is-ready', check.responses[m.id] === false && 'is-not')}" title="${check.responses[m.id] === true ? 'Ready' : check.responses[m.id] === false ? 'Not ready' : 'Waiting'}"></span>` : ''}
-    <button type="button" class="icon-btn" data-action="copy" data-copy="${m.gamertag}" data-what="Gamertag" title="Copy gamertag" aria-label="Copy ${m.gamertag}’s gamertag">${icon('copy')}</button>
+    <button type="button" class="icon-btn" data-action="copy" data-copy="${m.gamertag}" data-what="Player name" title="Copy player name" aria-label="Copy ${m.gamertag}’s player name">${icon('copy')}</button>
     ${isHost && open && m.id !== me?.id ? html`<button type="button" class="icon-btn icon-btn-danger" data-action="kick" data-user="${m.id}" data-name="${m.gamertag}" title="Remove from group" aria-label="Remove ${m.gamertag}">${icon('x')}</button>` : ''}
   </li>`);
   const empty = open ? Math.max(0, g.size - g.members.length) : 0;
   return html`<h2 class="panel-title">${icon('users')}Squad <span class="muted">${g.members.length}/${g.size}</span></h2>
-    <ul class="members">${rows}${Array.from({ length: empty }, () => html`<li class="member member-empty"><span class="avatar avatar-md avatar-empty"></span><span class="muted">Open slot</span></li>`)}</ul>
+    <ul class="members">${rows}${Array.from({ length: empty }, () => html`<li class="member member-empty"><span class="avatar avatar-md avatar-empty"></span><span class="muted">Open seat</span></li>`)}</ul>
     ${isHost && g.pending?.length
       ? html`<h3 class="subhead">Join requests <span class="badge badge-hot">${g.pending.length}</span></h3>
         <ul class="requests">${g.pending.map((p) => html`<li class="request">
@@ -229,6 +240,14 @@ function membersHtml(g) {
             <button type="button" class="btn btn-primary btn-sm" data-action="accept" data-user="${p.user.id}" data-fk="accept-${p.user.id}" ${g.members.length >= g.size ? 'disabled' : ''} title="${g.members.length >= g.size ? 'Your group is full' : 'Add to the squad'}">Accept</button>
             <button type="button" class="btn btn-ghost btn-sm" data-action="decline" data-user="${p.user.id}" data-fk="decline-${p.user.id}">Decline</button>
           </div>
+        </li>`)}</ul>`
+      : ''}
+    ${isHost && open && g.invites?.length
+      ? html`<h3 class="subhead">Invited <span class="muted">waiting for a reply</span></h3>
+        <ul class="invites">${g.invites.map((i) => html`<li class="invite-row">
+          ${avatar(i.user, 'sm')}
+          <span class="invite-text"><strong>${i.user.gamertag}</strong><small class="muted" data-ago="${i.at}">${ago(i.at)}</small></span>
+          <button type="button" class="icon-btn" data-action="cancel-invite" data-user="${i.user.id}" title="Cancel invite" aria-label="Cancel ${i.user.gamertag}’s invite">${icon('x')}</button>
         </li>`)}</ul>`
       : ''}`;
 }
@@ -263,7 +282,7 @@ function commendHtml(g) {
         ${avatar(p, 'sm')}<strong>${p.gamertag}</strong>
         ${given
           ? html`<span class="pill pill-ok">${icon('check')}${label('commends', given)}</span>`
-          : html`<div class="chips">${state.catalog.commends.map(([key, text, emoji]) => html`<button type="button" class="chip" data-action="commend" data-user="${p.id}" data-kind="${key}" data-fk="commend-${p.id}-${key}">${emoji} ${text}</button>`)}</div>`}
+          : html`<div class="chips">${state.catalog.commends.map(([key, text, iconName]) => html`<button type="button" class="chip" data-action="commend" data-user="${p.id}" data-kind="${key}" data-fk="commend-${p.id}-${key}">${icon(iconName)}${text}</button>`)}</div>`}
       </li>`;
     })}</ul>`;
 }
@@ -286,7 +305,7 @@ function messageHtml(m, g) {
       <div class="msg-body">${meta}
         <div class="contact-card">
           <span class="contact-card-title">${mine ? 'You shared your contact' : 'Shared their contact'}</span>
-          ${m.contact.gamertag ? html`<button type="button" class="contact-line" data-action="copy" data-copy="${m.contact.gamertag}" data-what="Gamertag">${icon('gamepad')}<span>${m.contact.gamertag}</span>${icon('copy')}</button>` : ''}
+          ${m.contact.gamertag ? html`<button type="button" class="contact-line" data-action="copy" data-copy="${m.contact.gamertag}" data-what="Player name">${icon('gamepad')}<span>${m.contact.gamertag}</span>${icon('copy')}</button>` : ''}
           ${m.contact.discord ? html`<button type="button" class="contact-line contact-discord" data-action="copy" data-copy="${m.contact.discord}" data-what="Discord username">${discordIcon()}<span>${m.contact.discord}</span>${icon('copy')}</button>` : ''}
         </div>
       </div>
@@ -517,11 +536,20 @@ registerActions({
   'ready-check': (el) => busy(el, () => groupCall('ready-check')),
   async boost(el) {
     const data = await busy(el, () => groupCall('boost'));
-    if (data) toast({ title: 'Boosted to the top of the board for an hour ⚡', kind: 'success' });
+    if (data) toast({ title: 'Boosted to the top of the board for an hour', kind: 'success' });
   },
   ready: (el) => busy(el, () => groupCall('ready', { ready: el.dataset.value === '1' })),
   accept: (el) => busy(el, () => groupCall(`requests/${el.dataset.user}/accept`)),
   decline: (el) => busy(el, () => groupCall(`requests/${el.dataset.user}/decline`)),
+  'invite-players'() {
+    const g = page?.current();
+    if (g) openInviteFor(g);
+  },
+  'cancel-invite': (el) => busy(el, () => groupCall(`invites/${el.dataset.user}/cancel`)),
+  async 'decline-invite'(el) {
+    const data = await busy(el, () => groupCall('invite/decline'));
+    if (data) toast({ title: 'Invite turned down', body: 'The host gets a heads-up.' });
+  },
   async kick(el) {
     const ok = await confirmDialog({ title: `Remove ${el.dataset.name}?`, body: 'They won’t be able to rejoin this group.', confirm: 'Remove', danger: true });
     if (ok) await busy(el, () => groupCall(`members/${el.dataset.user}/kick`));
@@ -540,7 +568,7 @@ registerActions({
   'discord-retry': (el) => busy(el, () => groupCall('discord/retry')),
   async commend(el) {
     const data = await busy(el, () => groupCall('commend', { userId: el.dataset.user, kind: el.dataset.kind }));
-    if (data) toast({ title: 'Commend sent ⭐', kind: 'success' });
+    if (data) toast({ title: 'Commend sent', kind: 'success' });
   },
   'edit-group'() {
     const g = page?.current();

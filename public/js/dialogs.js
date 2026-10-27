@@ -4,8 +4,8 @@ import { icon, discordIcon } from './icons.js';
 import { api } from './api.js';
 import { state, setMe, mergeDetail } from './store.js';
 import { navigate } from './router.js';
-import { openModal, closeModal, modalHead, patch, toast, gameTile, maybeAskNotifications, appName } from './ui.js';
-import { isNow, toLocalInput } from './format.js';
+import { openModal, closeModal, modalHead, patch, toast, gameTile, maybeAskNotifications, appName, playerRow } from './ui.js';
+import { isNow, toLocalInput, ago } from './format.js';
 
 const showError = (form, err) => {
   const box = form.querySelector('.form-error');
@@ -15,7 +15,7 @@ const showError = (form, err) => {
 
 const discordLink = () => `/auth/discord?next=${encodeURIComponent(location.pathname + location.search)}`;
 
-// Resolves true once the player can act (signed in, with a gamertag).
+// Resolves true once the player can act (signed in, with a player name).
 export function ensureSignedIn(reason) {
   if (state.me && !state.me.needsProfile) return Promise.resolve(true);
   if (state.me) return openProfileSetup();
@@ -39,7 +39,7 @@ export function openSignIn(reason = 'Sign in to join groups and chat with your s
         ${cfg.allowGuests
           ? html`${cfg.discordLogin ? html`<div class="divider"><span>or play as a guest</span></div>` : ''}
             <form class="stack" id="guest-form">
-              <label class="field"><span>Your gamertag</span><input name="gamertag" maxlength="20" required autocomplete="nickname" spellcheck="false" placeholder="e.g. MasterChief117"></label>
+              <label class="field"><span>Player name</span><input name="gamertag" maxlength="20" required autocomplete="nickname" spellcheck="false" placeholder="e.g. PixelPaladin"><small>The name people know you by in game.</small></label>
               <p class="form-error" role="alert" hidden></p>
               <button class="btn btn-primary btn-block" type="submit">Continue as guest</button>
               <p class="fine">No email or password. You can link Discord later.</p>
@@ -67,7 +67,7 @@ export function openSignIn(reason = 'Sign in to join groups and chat with your s
   });
 }
 
-// For Discord sign-ins that don't have a gamertag yet.
+// For Discord sign-ins that don't have a player name yet.
 export function openProfileSetup() {
   const me = state.me;
   const suggestion = (me.discord?.globalName || me.discord?.username || '').replace(/[^\p{L}\p{N} _.\-#]/gu, '').slice(0, 20);
@@ -75,9 +75,9 @@ export function openProfileSetup() {
     let done = false;
     openModal(
       html`${modalHead('Almost there')}
-        <p class="muted">What’s your gamertag? Your squad uses it to find and invite you.</p>
+        <p class="muted">What name do you play under? People use it to find you and invite you to groups.</p>
         <form class="stack" id="setup-form">
-          <label class="field"><span>Gamertag</span><input name="gamertag" maxlength="20" required spellcheck="false" value="${suggestion}"></label>
+          <label class="field"><span>Player name</span><input name="gamertag" maxlength="20" required spellcheck="false" value="${suggestion}"></label>
           <label class="check"><input type="checkbox" name="adult"><span>I’m 18 or older <em>(needed for 18+ groups)</em></span></label>
           <p class="form-error" role="alert" hidden></p>
           <button class="btn btn-primary btn-block" type="submit">Save and continue</button>
@@ -228,7 +228,7 @@ export async function openQuickMatch(presetGameId) {
       <div class="field"><span>Activity</span><div class="chips">${[{ name: '' }, ...game.activities].map((a) => html`<button type="button" class="${cx('chip', activity === a.name && 'is-on')}" data-qm-activity="${a.name}" data-fk="qm-a-${a.name}">${a.name || 'Anything'}</button>`)}</div></div>
       <div class="field"><span>Playing on</span><div class="chips">${state.catalog.platforms.map(([key, text]) => html`<button type="button" class="${cx('chip', platform === key && 'is-on')}" data-qm-platform="${key}" data-fk="qm-p-${key}">${text}</button>`)}</div></div>
       <p class="form-error" role="alert" hidden></p>
-      <button type="button" class="btn btn-primary btn-lg btn-block" id="qm-go" data-fk="qm-go" ${working ? 'disabled' : ''}>${working ? html`<span class="spinner"></span>Finding your squad…` : html`${icon('bolt')}Find my squad`}</button>`;
+      <button type="button" class="btn btn-primary btn-lg btn-block" id="qm-go" data-fk="qm-go" ${working ? 'disabled' : ''}>${working ? html`<span class="spinner"></span>Looking for a seat…` : html`${icon('bolt')}Find me a group`}</button>`;
   };
 
   openModal(html`${modalHead('Quick Match', 'bolt')}<div id="qm-body" class="stack">${body()}</div>`);
@@ -264,7 +264,7 @@ export async function openQuickMatch(presetGameId) {
         closeModal();
         const host = group.members.find((m) => m.id === group.hostId);
         toast({
-          title: result.matched ? 'Matched! 🎮' : 'You’re hosting a new group',
+          title: result.matched ? 'Found you a group' : 'You’re hosting a new group',
           body: result.matched
             ? `You joined ${host?.gamertag || 'a'}’s ${group.game.name} group.`
             : 'No open group fit, so we started one. Other Quick Match players will land here.',
@@ -280,6 +280,144 @@ export async function openQuickMatch(presetGameId) {
         root.querySelector('.form-error').hidden = false;
       }
     }
+  });
+}
+
+// ---- Invites ----------------------------------------------------------------------
+
+// Groups I'm hosting that still have a free seat.
+const hostedWithRoom = () =>
+  [...state.details.values()].filter((d) => d.role === 'host' && d.status !== 'closed' && d.members.length < d.size);
+
+async function sendInvite(g, player) {
+  const detail = mergeDetail(await api(`/groups/${g.id}/invite`, { method: 'POST', body: { userId: player.id } }));
+  const joined = detail.members.some((m) => m.id === player.id);
+  toast({
+    title: joined ? `${player.gamertag} is in your group` : `Invite sent to ${player.gamertag}`,
+    body: joined ? 'They’d already asked to join, so that counts as a yes.' : `${g.game.name}: ${g.activity}`,
+    kind: 'success',
+  });
+}
+
+// "Invite" on a player: goes straight to the group you're hosting, or asks which one.
+export async function openInvite(player) {
+  if (!(await ensureSignedIn('Sign in to invite players.'))) return;
+  const groups = hostedWithRoom();
+  if (groups.length === 1) {
+    await sendInvite(groups[0], player);
+    return;
+  }
+  if (!groups.length) {
+    openModal(html`${modalHead(`Invite ${player.gamertag}`, 'user-plus')}
+      <p class="muted">Invites are for a group you’re hosting, and you don’t have one with a free seat right now. Post a group, then invite ${player.gamertag} from here or from the group page.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-action="close-modal">Not now</button>
+        <a class="btn btn-primary" href="/create">${icon('plus')}Post a group</a>
+      </div>`);
+    return;
+  }
+  openModal(html`${modalHead(`Invite ${player.gamertag}`, 'user-plus')}
+    <p class="muted">Which of your groups?</p>
+    <div class="pick-list" id="invite-pick">${groups.map((g) => html`<button type="button" class="pick" data-pick-group="${g.id}">
+      ${gameTile(g.game.id, g.game.name, 'sm')}<span><strong>${g.activity}</strong><small>${g.game.name} · ${g.members.length}/${g.size}</small></span>${icon('send')}
+    </button>`)}</div>
+    <p class="form-error" role="alert" hidden></p>`);
+  const root = document.getElementById('invite-pick');
+  root.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-pick-group]');
+    const group = button && state.details.get(button.dataset.pickGroup);
+    if (!group || button.disabled) return;
+    button.disabled = true;
+    try {
+      await sendInvite(group, player);
+      closeModal();
+    } catch (err) {
+      button.disabled = false;
+      showError(root.parentElement, err);
+    }
+  });
+}
+
+// The host's picker: people they've played with recently, or anyone by name.
+export function openInviteFor(g) {
+  let recent = null;
+  let results = null; // null while the search box is empty: show recent players instead
+  let query = '';
+  let timer = 0;
+  let latest = 0;
+  const sent = new Set();
+
+  const rowFor = (player, detail) => {
+    const current = state.details.get(g.id) || g;
+    let action = html`<button type="button" class="btn btn-sm" data-invite="${player.id}" data-fk="inv-${player.id}">${icon('user-plus')}Invite</button>`;
+    if (current.members.some((m) => m.id === player.id)) action = html`<span class="pill pill-ok">In group</span>`;
+    else if (sent.has(player.id) || current.invites?.some((i) => i.user.id === player.id)) action = html`<span class="pill pill-invited">Invited</span>`;
+    return playerRow(player, { detail, action });
+  };
+
+  const listHtml = () => {
+    if (results) {
+      const others = results.filter((p) => p.id !== state.me?.id);
+      return others.length
+        ? html`<ul class="plist">${others.map((p) => rowFor(p, p.online ? 'Online now' : ''))}</ul>`
+        : html`<p class="muted">Nobody goes by “${query}”. Check the spelling, or try part of the name.</p>`;
+    }
+    if (!recent) return html`<div class="loading-block"><span class="spinner"></span></div>`;
+    if (!recent.length) return html`<p class="muted">Search for anyone by name. Once you’ve played with people, they show up here so you can invite them again.</p>`;
+    return html`<p class="label muted">Played with recently</p>
+      <ul class="plist">${recent.map((r) => rowFor(r.player, `${r.player.online ? 'Online · ' : ''}${r.game.name} · ${ago(r.at)}`))}</ul>`;
+  };
+
+  const free = g.size - g.members.length;
+  openModal(html`${modalHead('Invite players', 'user-plus')}
+    <p class="muted">${g.game.name}: ${g.activity}. ${free} seat${free === 1 ? '' : 's'} free. Invited players skip the approval queue.</p>
+    <label class="search invite-search">${icon('search')}<span class="sr-only">Search players</span><input type="search" id="invite-q" placeholder="Search player names" autocomplete="off" spellcheck="false"></label>
+    <p class="form-error" role="alert" hidden></p>
+    <div class="invite-list" id="invite-list"></div>`);
+  const card = document.querySelector('#modal .modal-card');
+  const list = document.getElementById('invite-list');
+  const render = () => patch(list, listHtml());
+  render();
+  api('/me/recent')
+    .then((data) => { recent = data.players; })
+    .catch(() => { recent = []; })
+    .finally(render);
+
+  document.getElementById('invite-q').addEventListener('input', (event) => {
+    query = event.target.value.trim();
+    clearTimeout(timer);
+    if ([...query].length < 2) {
+      results = null;
+      render();
+      return;
+    }
+    timer = setTimeout(async () => {
+      const mine = ++latest;
+      try {
+        const data = await api(`/players?q=${encodeURIComponent(query)}`);
+        if (mine === latest) results = data.players;
+      } catch (err) {
+        showError(card, err);
+      }
+      render();
+    }, 250);
+  });
+
+  list.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-invite]');
+    if (!button || button.disabled) return;
+    const id = button.dataset.invite;
+    const player = results?.find((p) => p.id === id) || recent?.find((r) => r.player.id === id)?.player;
+    if (!player) return;
+    button.disabled = true;
+    card.querySelector('.form-error').hidden = true;
+    try {
+      await sendInvite(state.details.get(g.id) || g, player);
+      sent.add(id);
+    } catch (err) {
+      showError(card, err);
+    }
+    render();
   });
 }
 
