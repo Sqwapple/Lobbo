@@ -45,16 +45,18 @@ export function createAuth(store) {
     if (!session || session.expiresAt < Date.now()) return null;
     const user = db.users[session.userId];
     if (!user || user.banned) return null;
-    // Sliding expiry, written at most hourly.
+    // Sliding expiry, written at most hourly. The player's "last seen" rides along.
     if (Date.now() - session.seenAt > HOUR) {
       session.seenAt = Date.now();
       session.expiresAt = Date.now() + SESSION_TTL;
+      user.seenAt = Date.now();
       store.save();
     }
     return user;
   }
 
   function startSession(ctx, user) {
+    user.seenAt = Date.now();
     const sid = randomToken();
     // Only a hash is stored, so a leaked db.json can't be used to hijack sessions.
     db.sessions[hashToken(sid)] = { userId: user.id, createdAt: Date.now(), seenAt: Date.now(), expiresAt: Date.now() + SESSION_TTL };
@@ -219,7 +221,9 @@ export function createAuth(store) {
   }
 
   const repOf = (user) => Object.values(user.commends || {}).reduce((sum, n) => sum + n, 0);
-  const isAdmin = (user) => Boolean(user?.discord && config.adminDiscordIds.includes(user.discord.id));
+  // Admins: the Discord app's owner, plus anyone listed in ADMIN_DISCORD_IDS.
+  const isAdmin = (user) =>
+    Boolean(user?.discord && (config.adminDiscordIds.includes(user.discord.id) || config.discord.ownerIds.includes(user.discord.id)));
 
   // What anyone can see about a player.
   function publicUser(user) {

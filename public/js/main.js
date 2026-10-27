@@ -17,6 +17,7 @@ import { createView } from './views/create.js';
 import { profileView } from './views/profile.js';
 import { userView } from './views/user.js';
 import { playersView } from './views/players.js';
+import { adminView } from './views/admin.js';
 
 setRoutes([
   { pattern: /^\/$/, view: browseView },
@@ -25,6 +26,7 @@ setRoutes([
   { pattern: /^\/players\/?$/, view: playersView },
   { pattern: /^\/profile\/?$/, view: profileView },
   { pattern: /^\/u\/([A-Za-z0-9-]+)\/?$/, view: userView },
+  { pattern: /^\/admin\/?$/, view: adminView },
 ]);
 
 // ---- Theme -----------------------------------------------------------------------
@@ -71,6 +73,7 @@ function headerHtml() {
     <div class="header-actions">
       <span class="live" id="live-count" title="People with ${appName()} open right now"><span class="dot-live" aria-hidden="true"></span>${state.stats.online} online</span>
       <a class="btn btn-primary btn-sm hide-narrow" href="/create" data-fk="h-post">${icon('plus')}Post a group</a>
+      ${me?.admin ? html`<a class="${cx('icon-btn', path === '/admin' && 'is-active')}" href="/admin" data-fk="h-admin" aria-label="Admin panel" title="Admin panel">${icon('shield')}</a>` : ''}
       <button type="button" class="icon-btn" data-action="toggle-theme" data-fk="h-theme" aria-label="${dark ? 'Use the light theme' : 'Use the dark theme'}" title="${dark ? 'Light theme' : 'Dark theme'}">${icon(dark ? 'sun' : 'moon')}</button>
       ${state.config.supportUrl || state.config.supporterPerks
         ? html`<button type="button" class="${cx('icon-btn', 'support-btn', me?.supporter && 'is-supporter')}" data-action="open-support" data-fk="h-support" aria-label="Support ${appName()}" title="Support ${appName()}">${icon('heart')}</button>`
@@ -226,14 +229,16 @@ on('connection', () => {
 });
 
 on('notify', (note) => {
-  const onPage = note.groupId && location.pathname === `/g/${note.groupId}`;
-  const kind = ['declined', 'kicked', 'invite-declined'].includes(note.kind) ? 'warn' : ['accepted', 'commend', 'launch'].includes(note.kind) ? 'success' : 'info';
+  // Where "View" goes: the note's own link (admins' report alerts), or the group it's about.
+  const href = note.href || (note.groupId ? `/g/${note.groupId}` : null);
+  const onPage = href && location.pathname + location.search === href;
+  const kind = ['declined', 'kicked', 'invite-declined', 'closed'].includes(note.kind) ? 'warn' : ['accepted', 'commend', 'launch'].includes(note.kind) ? 'success' : 'info';
   toast({
     title: note.title,
     body: note.body,
     kind,
     timeout: note.important ? 9000 : 5000,
-    action: note.groupId && !onPage ? { label: 'View', href: `/g/${note.groupId}` } : null,
+    action: href && !onPage ? { label: 'View', href } : null,
   });
   if (!document.hidden) return;
   bumpUnseen();
@@ -242,7 +247,7 @@ on('notify', (note) => {
       const notification = new Notification(note.title, { body: note.body, tag: `${note.kind}:${note.groupId || ''}`, icon: '/favicon.svg' });
       notification.onclick = () => {
         window.focus();
-        if (note.groupId) navigate(`/g/${note.groupId}`);
+        if (href) navigate(href);
         notification.close();
       };
     } catch {

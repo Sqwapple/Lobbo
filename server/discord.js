@@ -170,6 +170,16 @@ export async function getBotUser() {
   return botUser;
 }
 
+// Whoever owns the Discord app (or, for a team, its owner and admins) runs this site.
+export async function getAppOwnerIds() {
+  const app = await request('GET', '/oauth2/applications/@me');
+  if (app.team) {
+    const admins = (app.team.members || []).filter((member) => member.role === 'admin').map((member) => member.user?.id);
+    return [app.team.owner_user_id, ...admins].filter(Boolean);
+  }
+  return app.owner?.id ? [app.owner.id] : [];
+}
+
 // Discord's own names for the permissions the bot needs, as shown in server settings.
 const REQUIRED = [
   ['Create Invite', P.CREATE_INSTANT_INVITE],

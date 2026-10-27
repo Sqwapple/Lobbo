@@ -7,8 +7,11 @@ import { createStore } from './store.js';
 import { createHub } from './realtime.js';
 import { createAuth } from './auth.js';
 import { createGroups } from './groups.js';
+import { createAdmin } from './admin.js';
 import { registerRoutes } from './routes.js';
 import { seedDemo, clearDemoData } from './demo.js';
+import { captureConsole } from './lib/logbook.js';
+import * as discord from './discord.js';
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
 
@@ -29,16 +32,32 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
 
+// The Discord app's owner runs the site, so they're an admin without any extra setup.
+function loadDiscordOwners(attempt = 1) {
+  discord
+    .getAppOwnerIds()
+    .then((ids) => {
+      config.discord.ownerIds = ids;
+    })
+    .catch((err) => {
+      console.warn(`[admin] Couldn't look up who owns the Discord app: ${err.message}`);
+      if (attempt < 3) setTimeout(() => loadDiscordOwners(attempt + 1), 60_000).unref();
+    });
+}
+
 export async function startServer() {
+  captureConsole(); // so the admin panel can show recent warnings and errors
   const store = createStore(config.dataDir);
   const hub = createHub();
   const auth = createAuth(store);
   const groups = createGroups({ store, hub, auth });
+  const moderation = createAdmin({ store, hub, auth, groups });
   const router = createRouter();
-  registerRoutes(router, { store, auth, groups });
+  registerRoutes(router, { store, auth, groups, moderation });
   const serveStatic = createStatic(PUBLIC_DIR);
   if (config.seedDemo) seedDemo({ store, groups });
   else clearDemoData(store);
+  if (config.discord.clientId && config.discord.botToken) loadDiscordOwners();
 
   let indexTemplate = null;
   const template = () => {
@@ -126,6 +145,17 @@ export async function startServer() {
       user: null,
     };
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+
+    // Pages on any other address (like the host's own *.onrender.com one) move to PUBLIC_URL,
+    // because Discord sign-in only works on the address it sends people back to.
+    if (config.canonicalHost && req.method === 'GET' && !ctx.path.startsWith('/api/')) {
+      const host = (config.trustProxy && req.headers['x-forwarded-host']) || req.headers.host;
+      if (host && host !== config.canonicalHost) {
+        res.writeHead(301, { Location: `${config.publicUrl}${req.url}` });
+        res.end();
+        return;
+      }
+    }
 
     try {
       ctx.user = auth.userFromRequest(ctx);

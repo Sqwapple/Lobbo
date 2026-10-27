@@ -3,7 +3,7 @@ import { HttpError } from './lib/http.js';
 import { rateLimit } from './lib/ratelimit.js';
 import { CATALOG } from './catalog.js';
 
-export function registerRoutes(router, { store, auth, groups }) {
+export function registerRoutes(router, { store, auth, groups, moderation }) {
   const signedIn = (ctx) => {
     if (!ctx.user) throw new HttpError(401, 'Sign in first.');
     return ctx.user;
@@ -149,7 +149,7 @@ export function registerRoutes(router, { store, auth, groups }) {
     return { ok: true };
   });
 
-  // ---- Moderation ----------------------------------------------------------------
+  // ---- Admin panel -----------------------------------------------------------------
 
   const admin = (ctx) => {
     const user = signedIn(ctx);
@@ -157,13 +157,58 @@ export function registerRoutes(router, { store, auth, groups }) {
     return user;
   };
 
+  router.get('/api/admin/overview', (ctx) => {
+    admin(ctx);
+    return moderation.overview();
+  });
+
+  router.post('/api/admin/discord/check', (ctx) => {
+    admin(ctx);
+    return moderation.overview({ recheck: true });
+  });
+
   router.get('/api/admin/reports', (ctx) => {
     admin(ctx);
-    return { reports: [...store.data.reports].reverse().slice(0, 200) };
+    return { reports: moderation.reports(ctx.query.get('status') || 'open') };
+  });
+
+  router.post('/api/admin/reports/:id/resolve', (ctx) => {
+    moderation.resolveReport(admin(ctx), ctx.params.id, ctx.body);
+    return { ok: true };
+  });
+
+  router.get('/api/admin/groups', (ctx) => {
+    admin(ctx);
+    return { groups: moderation.groupList() };
+  });
+
+  router.post('/api/admin/groups/:id/close', (ctx) => {
+    moderation.closeGroup(admin(ctx), ctx.params.id);
+    return { ok: true };
+  });
+
+  router.get('/api/admin/users', (ctx) => {
+    admin(ctx);
+    return { users: moderation.players(ctx.query.get('q') || '') };
   });
 
   router.post('/api/admin/users/:id/ban', (ctx) => {
-    groups.ban(admin(ctx), ctx.params.id);
+    moderation.ban(admin(ctx), ctx.params.id, ctx.body);
+    return { ok: true };
+  });
+
+  router.post('/api/admin/users/:id/unban', (ctx) => {
+    moderation.unban(admin(ctx), ctx.params.id);
+    return { ok: true };
+  });
+
+  router.get('/api/admin/log', (ctx) => {
+    admin(ctx);
+    return { log: moderation.log() };
+  });
+
+  router.post('/api/admin/webhook/test', async (ctx) => {
+    await moderation.testWebhook(admin(ctx));
     return { ok: true };
   });
 }

@@ -19,6 +19,12 @@ export async function startApp(env = {}, { dataDir = fs.mkdtempSync(path.join(os
     DISCORD_CLIENT_SECRET: '',
     DISCORD_BOT_TOKEN: '',
     DISCORD_GUILD_ID: '',
+    // Blank, so nothing from a local .env (like a real reports webhook) leaks into the tests.
+    DISCORD_REPORTS_WEBHOOK: '',
+    DISCORD_SUPPORTER_ROLE_ID: '',
+    ADMIN_DISCORD_IDS: '',
+    SUPPORT_URL: '',
+    TRUST_PROXY: '',
     ...env,
   });
   // config.js reads the environment once per process, so later starts in the same
@@ -37,6 +43,24 @@ export async function startApp(env = {}, { dataDir = fs.mkdtempSync(path.join(os
       if (!keepData) fs.rmSync(dataDir, { recursive: true, force: true });
     },
   };
+}
+
+// Walks the Discord OAuth redirect dance (against the fake Discord) the way a browser would.
+export async function signInWithDiscord(app, discordUrl, name, gamertag) {
+  const client = app.client();
+  const start = await client.get('/auth/discord?next=/create');
+  assert.equal(start.status, 302);
+  const authorize = new URL(start.headers.get('location'));
+  assert.equal(`${authorize.origin}${authorize.pathname}`, `${discordUrl}/oauth2/authorize`);
+  assert.equal(authorize.searchParams.get('scope'), 'identify guilds.join');
+  const finish = await client.get(`/auth/discord/callback?code=${name}&state=${authorize.searchParams.get('state')}`);
+  assert.equal(finish.status, 302);
+  assert.equal(finish.headers.get('location'), '/create');
+  const { me } = (await client.get('/api/bootstrap')).data;
+  assert.equal(me.verified, true);
+  client.firstSignIn = me.needsProfile;
+  client.me = (await client.ok('PATCH', '/api/me', { gamertag })).me;
+  return client;
 }
 
 export async function waitFor(check, timeout = 3000) {

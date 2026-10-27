@@ -1,5 +1,9 @@
 # Render Blueprint. In Render: New > Blueprint > pick this repo, then paste the
 # four Discord values when asked. PUBLIC_URL and TRUST_PROXY are set automatically.
+# Set these yourself in the service's Environment tab when you need them:
+#   PUBLIC_URL               your custom domain, e.g. https://lobbo.online
+#   DISCORD_REPORTS_WEBHOOK  a Discord channel webhook for reports (keep it secret)
+#   ADMIN_DISCORD_IDS        extra admins, besides the Discord app's owner
 #
 # This starts on the free plan, which sleeps after 15 idle minutes and forgets
 # its data when it does. Once supporters cover it, switch to always-on with saved

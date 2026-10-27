@@ -88,6 +88,13 @@ Limits to know about:
 
 **Free plan or Starter.** The Blueprint starts on the free plan. It sleeps after 15 minutes without visitors, and the next visitor waits up to a minute. Its disk isn't kept either, so it forgets accounts and groups whenever it sleeps or redeploys; people just sign in with Discord again. Lobbo keeps it awake while anyone has the site open, and removes Discord channels left over from a reset after a few hours. For always-on with saved data, switch to **Starter** with a disk (about $7.25/month) by following the comments at the top of `render.yaml`.
 
+**Custom domain.** Add the domain in Render (Settings → Custom Domains) and point your DNS at it. Then do two more things:
+
+1. Set `PUBLIC_URL` to the domain, for example `https://lobbo.online`, in the service's **Environment** tab.
+2. Add `https://<your domain>/auth/discord/callback` to the Discord app's OAuth2 redirects.
+
+With `PUBLIC_URL` set, visitors on the old `*.onrender.com` address are sent to your domain, so everyone signs in on the same address. Discord sign-in only works on the address it returns to.
+
 Other hosts work too. Run `npm start` with `NODE_ENV=production`, `PUBLIC_URL`, `TRUST_PROXY=true`, `SESSION_SECRET`, `DATA_DIR` pointing at a persistent disk, and the `DISCORD_*` values.
 
 Data lives in memory and is saved to `DATA_DIR/db.json`. That's fine for one server process and thousands of players. If you outgrow it, `server/store.js` is the only file that needs to change (Postgres is the natural next step).
@@ -113,7 +120,13 @@ Ko-fi keeps 5% of memberships, plus card fees. Three supporters at $3 a month co
 ## Moderation
 
 - Players can block each other (no shared groups, hidden messages) and report players or groups. Reports keep a copy of the relevant chat as evidence.
-- Put Discord user IDs in `ADMIN_DISCORD_IDS` to make those people admins. Admins can read reports at `/api/admin/reports` and ban with `POST /api/admin/users/<id>/ban`, which also signs the player out and removes them from groups.
+- **Reports channel.** Make a webhook for a private Discord channel (Channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL) and put the URL in `DISCORD_REPORTS_WEBHOOK`. Every report is posted there straight away, with the reported player, the group and their latest messages, and so is every moderation action. The channel keeps a record even when the free plan forgets its data. The webhook URL works like a password: anyone who has it can post in that channel, so keep it in the server's environment, never in the code.
+- **Admin panel** at `/admin`. The owner of the Discord app is an admin automatically once they sign in with Discord. Add more admins by putting their Discord user IDs in `ADMIN_DISCORD_IDS`, comma-separated (in Discord, turn on Developer Mode, then right-click a name and choose Copy User ID). The panel has five tabs:
+  - **Overview:** live numbers, whether Discord sign-in, party channels and the reports channel are working, and the server's recent warnings and errors.
+  - **Reports:** each report with its evidence. Ban the player, close the group, or mark the report resolved with a note.
+  - **Groups:** every open or playing group. Closing one ends it for everyone, tells them a moderator closed it, and deletes its Discord channel.
+  - **Players:** everyone, banned players included, searchable by player name, Discord name or ID. Ban or unban from here. A ban signs the player out and removes them from their groups. A Discord-linked account can't sign back in.
+  - **Log:** what each admin did and when.
 - Inputs are length-limited and stripped of invisible characters. Everything is HTML-escaped on render, and writes are rate-limited and protected against cross-site requests.
 
 ## Project layout
@@ -125,6 +138,8 @@ server/
   routes.js     the JSON API
   groups.js     groups, joining, approvals, invites, chat, ready checks, commends, Quick Match,
                 recent group members and player search
+  admin.js      the admin panel: overview, reports, groups, players and the audit log
+  modlog.js     posts reports and moderation actions to the Discord reports channel
   party.js      turns a launched group into a Discord channel and keeps it in sync
   discord.js    Discord REST + OAuth client
   auth.js       sessions, guest accounts, Sign in with Discord, profiles

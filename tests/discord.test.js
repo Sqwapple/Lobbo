@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, waitFor } from './helpers.js';
+import { startApp, waitFor, signInWithDiscord as discordSignIn } from './helpers.js';
 import {
   startMockDiscord, snowflake, USERS, GUILD_ID, BOT_ID, BOT_TOKEN, CLIENT_ID, CLIENT_SECRET, BOT_PERMISSIONS, SUPPORTER_ROLE_ID,
 } from './mock-discord.js';
@@ -29,23 +29,7 @@ after(async () => {
   await discord?.close();
 });
 
-// Walks the OAuth redirect dance the way a browser would.
-async function signInWithDiscord(name, gamertag) {
-  const client = app.client();
-  const start = await client.get('/auth/discord?next=/create');
-  assert.equal(start.status, 302);
-  const authorize = new URL(start.headers.get('location'));
-  assert.equal(`${authorize.origin}${authorize.pathname}`, `${discord.url}/oauth2/authorize`);
-  assert.equal(authorize.searchParams.get('scope'), 'identify guilds.join');
-  const finish = await client.get(`/auth/discord/callback?code=${name}&state=${authorize.searchParams.get('state')}`);
-  assert.equal(finish.status, 302);
-  assert.equal(finish.headers.get('location'), '/create');
-  const { me } = (await client.get('/api/bootstrap')).data;
-  assert.equal(me.verified, true);
-  client.firstSignIn = me.needsProfile;
-  client.me = (await client.ok('PATCH', '/api/me', { gamertag })).me;
-  return client;
-}
+const signInWithDiscord = (name, gamertag) => discordSignIn(app, discord.url, name, gamertag);
 
 const fetchGroup = (client, id) => client.ok('GET', `/api/groups/${id}`);
 

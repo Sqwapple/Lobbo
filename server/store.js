@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const empty = () => ({ version: 1, users: {}, groups: {}, sessions: {}, reports: [] });
+const empty = () => ({ version: 1, users: {}, groups: {}, sessions: {}, reports: [], audit: [] });
 
 export function createStore(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
