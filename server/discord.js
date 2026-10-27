@@ -331,8 +331,8 @@ const DISCORD_EPOCH = 1420070400000n;
 const createdAt = (id) => Number((BigInt(id) >> 22n) + DISCORD_EPOCH);
 
 // Deletes party channels that nothing is tracking any more, e.g. after a restart lost
-// Rally's data. Only channels older than maxAgeMs go, so parties that are still running
-// (even on another copy of Rally) are left alone. Only Rally's own categories are touched.
+// Lobbo's data. Only channels older than maxAgeMs go, so parties that are still running
+// (even on another copy of Lobbo) are left alone. Only Lobbo's own categories are touched.
 export async function deleteStaleChannels(activeIds, maxAgeMs) {
   const channels = await request('GET', `/guilds/${settings.guildId}/channels`);
   const prefix = `${config.appName} Parties`;

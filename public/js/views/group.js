@@ -7,7 +7,7 @@ import { registerActions } from '../actions.js';
 import { ago, clock, whenLong, isNow } from '../format.js';
 import {
   patch, setTitle, label, gameTile, gameColor, avatar, verifiedBadge, supporterBadge, repBadge, whenBadge, statusPill,
-  groupTags, joinInfo, isBoosted, toast, busy, shareGroup, downloadCalendar,
+  groupTags, joinInfo, isBoosted, toast, busy, shareGroup, downloadCalendar, appName,
 } from '../ui.js';
 import { confirmDialog, openReport, openEditGroup, askDiscordHandle } from '../dialogs.js';
 
@@ -64,7 +64,7 @@ function boostButton(g) {
   if (!state.config.supporterPerks || g.members.length >= g.size) return '';
   const me = state.me;
   if (!me?.supporter) {
-    return html`<button type="button" class="btn btn-ghost" data-action="open-support" data-fk="boost" title="A Rally Supporter perk">${icon('bolt')}Boost</button>`;
+    return html`<button type="button" class="btn btn-ghost" data-action="open-support" data-fk="boost" title="A ${appName()} Supporter perk">${icon('bolt')}Boost</button>`;
   }
   const boosted = isBoosted(g);
   const waiting = !boosted && me.boostReadyAt > Date.now();

@@ -129,7 +129,7 @@ export function createParty({ store, auth, publish, system }) {
     if (group.discord.status === 'ready') return syncMember(group, user);
   }
 
-  // A restart that lost Rally's data (the free hosting plan does this when it sleeps)
+  // A restart that lost Lobbo's data (the free hosting plan does this when it sleeps)
   // would leave party channels behind forever, so old untracked ones get deleted.
   async function cleanup(groups) {
     if (!enabled) return 0;

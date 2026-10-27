@@ -1,12 +1,12 @@
-# Rally: web LFG for Xbox players
+# Lobbo: web LFG for Xbox players
 
 A modern, browser-based take on Xbox's Looking for Group. Nothing to install: it runs on a phone, a PC, or the Edge browser on an Xbox. When a group fills up, the bot drops the whole squad into a private Discord channel automatically.
 
-"Rally" is a placeholder name. Change it with `APP_NAME` in `.env`.
+The site's name is a single setting, `APP_NAME`. If you change it, also rename the "Lobbo Parties" category in your Discord server to match, because Lobbo finds its party channels by that category name.
 
 ## What makes it better than a post board
 
-| | Rally | Typical LFG sites/apps |
+| | Lobbo | Typical LFG sites/apps |
 |---|---|---|
 | Install | None. Any browser, including Edge on Xbox | App download (GamerLink) |
 | Board | Live: groups, slots and chat update instantly | Refresh, re-post, "bump" to stay visible |
@@ -44,7 +44,7 @@ Without any Discord settings, the site runs in **guest mode**: players pick a ga
 
 **Not as a group DM.** Discord only lets apps create group DMs through an old GameBridge endpoint that is capped at **10 active group DMs for the entire app**. That's fine for a test, but useless for a real site.
 
-**What Rally does instead does the same job:**
+**What Lobbo does instead does the same job:**
 
 1. Players click **Continue with Discord**. They approve the `identify` and `guilds.join` permissions once.
 2. When a group fills (or the host presses Launch), the bot adds everyone to your **party hub server** using that permission. They don't need an invite.
@@ -59,18 +59,19 @@ Xbox players can join Discord voice from their console, so the party channel dou
 1. Create an app at https://discord.com/developers/applications.
 2. In **OAuth2**, copy the **Client ID** and **Client Secret**, and add this redirect: `http://localhost:3000/auth/discord/callback` (and later `https://your-domain/auth/discord/callback`).
 3. In **Bot**, click **Reset Token** and copy the token. No privileged intents are needed.
-4. Make a Discord server to be the party hub, for example "Rally Parties". In Discord, turn on **Settings → Advanced → Developer Mode**, then right-click the server and **Copy Server ID**.
+4. Make a Discord server to be the party hub, for example "Lobbo". In Discord, turn on **Settings → Advanced → Developer Mode**, then right-click the server and **Copy Server ID**.
 5. Copy `.env.example` to `.env` and fill in `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID`.
 6. Run `npm start`. The console prints a **bot invite link** with exactly the permissions the bot needs. Open it and add the bot to the hub server. When you restart, the console shows `Party server  <your server name>`.
 7. Test it with two Discord accounts in two browsers: create a group of size 2, join it from the other account, and the channel appears.
 
-The bot shows as offline in the member list. That's normal: Rally only calls Discord's REST API, so the bot never needs to connect.
+The bot shows as offline in the member list. That's normal: Lobbo only calls Discord's REST API, so the bot never needs to connect.
 
 To get only Discord sign-in (verified badges, no bot), set just the client ID and secret.
 
 Limits to know about:
 
-- A Discord server holds 500 channels, so one hub supports about 500 parties at once. Channels are deleted when sessions end, and Rally makes overflow categories itself (50 channels each).
+- A Discord server holds 500 channels, so one hub supports about 500 parties at once. Channels are deleted when sessions end, and Lobbo makes overflow categories itself (50 channels each).
+- Party channels live in categories named "Lobbo Parties". Don't put your own channels in them: Lobbo deletes old channels there that it isn't tracking.
 - Set `DISCORD_PARTY_CHANNEL=text` if you'd rather have text channels than voice channels.
 
 ## Deploying on Render
@@ -82,7 +83,7 @@ Limits to know about:
 3. When the first deploy finishes, add `https://<your service>.onrender.com/auth/discord/callback` to your Discord app's OAuth2 redirects. The deploy log prints the exact URL.
 4. From then on, every push to the branch Render watches redeploys automatically.
 
-**Free plan or Starter.** The Blueprint starts on the free plan. It sleeps after 15 minutes without visitors, and the next visitor waits up to a minute. Its disk isn't kept either, so it forgets accounts and groups whenever it sleeps or redeploys; people just sign in with Discord again. Rally keeps it awake while anyone has the site open, and removes Discord channels left over from a reset after a few hours. For always-on with saved data, switch to **Starter** with a disk (about $7.25/month) by following the comments at the top of `render.yaml`.
+**Free plan or Starter.** The Blueprint starts on the free plan. It sleeps after 15 minutes without visitors, and the next visitor waits up to a minute. Its disk isn't kept either, so it forgets accounts and groups whenever it sleeps or redeploys; people just sign in with Discord again. Lobbo keeps it awake while anyone has the site open, and removes Discord channels left over from a reset after a few hours. For always-on with saved data, switch to **Starter** with a disk (about $7.25/month) by following the comments at the top of `render.yaml`.
 
 Other hosts work too. Run `npm start` with `NODE_ENV=production`, `PUBLIC_URL`, `TRUST_PROXY=true`, `SESSION_SECRET`, `DATA_DIR` pointing at a persistent disk, and the `DISCORD_*` values.
 
@@ -90,19 +91,19 @@ Data lives in memory and is saved to `DATA_DIR/db.json`. That's fine for one ser
 
 ## Supporters (Ko-fi)
 
-Rally can pay for its own hosting with an optional Supporter tier. Supporters get:
+Lobbo can pay for its own hosting with an optional Supporter tier. Supporters get:
 
 - a Supporter heart next to their name,
 - a Boost that pins a group they host to the top of the board for an hour, once a day,
 - room to host 5 groups at once instead of 3.
 
-Payments never touch Rally. Ko-fi (or Patreon) gives supporters a role in your party server, and Rally checks for that role.
+Payments never touch Lobbo. Ko-fi (or Patreon) gives supporters a role in your party server, and Lobbo checks for that role.
 
 1. Make a page at https://ko-fi.com and connect a payout method.
 2. In your party server, create a role called **Supporter** (Server Settings → Roles).
-3. On Ko-fi, turn on **Memberships**, add a tier such as "Rally Supporter" at $3/month, and add the Discord role reward: connect your server and pick the Supporter role. Ko-fi's own role has to sit above Supporter in the role list so it can hand the role out.
+3. On Ko-fi, turn on **Memberships**, add a tier such as "Lobbo Supporter" at $3/month, and add the Discord role reward: connect your server and pick the Supporter role. Ko-fi's own role has to sit above Supporter in the role list so it can hand the role out.
 4. Right-click the Supporter role in Server Settings → Roles → **Copy Role ID**. Put it in `DISCORD_SUPPORTER_ROLE_ID`, and your Ko-fi page in `SUPPORT_URL`, either in `.env` or in Render's **Environment** tab.
-5. To try the perks without paying, give yourself the Supporter role in Discord. Then click the heart in Rally's header and press **I've subscribed, check again**.
+5. To try the perks without paying, give yourself the Supporter role in Discord. Then click the heart in Lobbo's header and press **I've subscribed, check again**.
 
 Ko-fi keeps 5% of memberships, plus card fees. Three supporters at $3 a month covers Render's Starter plan.
 
