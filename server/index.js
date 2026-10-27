@@ -1,0 +1,37 @@
+import { config } from './config.js';
+import { startServer } from './app.js';
+import * as discord from './discord.js';
+
+const app = await startServer();
+const d = config.discord;
+const localUrl = `http://localhost:${config.port}`;
+
+console.log(`\n  ${config.appName} is running at ${config.publicUrl === localUrl ? `http://localhost:${app.port}` : config.publicUrl}\n`);
+console.log(`  Guest accounts     ${config.allowGuests ? 'on' : 'off'}`);
+console.log(`  Discord sign-in    ${d.loginEnabled ? 'on' : 'off (set DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET)'}`);
+console.log(`  Discord parties    ${d.botEnabled ? `on (${d.channelType} channels)` : 'off (also set DISCORD_BOT_TOKEN and DISCORD_GUILD_ID)'}`);
+if (config.seedDemo) console.log('  Demo data          on (sample players and groups)');
+
+if (d.loginEnabled) console.log(`\n  OAuth redirect URL ${d.redirectUri}\n  (add this exact URL under OAuth2 > Redirects in the Discord developer portal)`);
+
+if (d.botEnabled) {
+  const check = await discord.checkBotSetup();
+  if (check.ok) {
+    console.log(`\n  Party server       ${check.guild.name} (bot: ${check.bot.username}). Discord setup looks good.`);
+  } else {
+    console.warn('\n  Discord party channels need attention:');
+    for (const problem of check.problems) console.warn(`    - ${problem}`);
+  }
+  console.log(`  Bot invite link    ${discord.botInviteUrl()}`);
+} else if (d.clientId || d.botToken || d.guildId) {
+  const missing = ['DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET', 'DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID'].filter((key) => !process.env[key]?.trim());
+  console.warn(`\n  Discord parties are off until these are set in .env: ${missing.join(', ')}`);
+}
+console.log('');
+
+const shutdown = async () => {
+  await app.close();
+  process.exit(0);
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

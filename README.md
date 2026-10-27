@@ -1,0 +1,124 @@
+# Rally: web LFG for Xbox players
+
+A modern, browser-based take on Xbox's Looking for Group. Nothing to install: it runs on a phone, a PC, or the Edge browser on an Xbox. When a group fills up, the bot drops the whole squad into a private Discord channel automatically.
+
+"Rally" is a placeholder name. Change it with `APP_NAME` in `.env`.
+
+## What makes it better than a post board
+
+| | Rally | Typical LFG sites/apps |
+|---|---|---|
+| Install | None. Any browser, including Edge on Xbox | App download (GamerLink) |
+| Board | Live: groups, slots and chat update instantly | Refresh, re-post, "bump" to stay visible |
+| Finding a group | **Quick Match** joins the best open group, or starts one others land in | Scroll and hope |
+| After you match | Private Discord channel made for the squad, or one-click Discord/gamertag sharing | Swap tags in comments or DMs |
+| Coordination | Group chat, ready check, scheduled sessions in everyone's own time zone, calendar export | Usually none |
+| Trust | Approve-to-join, commends/reputation, Discord-verified badges, 18+ and Discord-only groups, block and report | Mostly none |
+| Sharing | Group links unfurl with a preview in Discord | Plain links |
+
+Other details:
+
+- Group sizes default to each activity's usual party size, e.g. a Destiny raid is 6.
+- Groups that are already playing can backfill: new joiners go straight into the live party.
+- You get browser notifications and a tab badge when the host accepts you, someone asks to join, the group fills, or a ready check starts.
+- Big focus outlines and plain buttons make it easy to drive with an Xbox controller in Edge.
+- There are no ads or trackers, and Discord tags are only shown to your own squad.
+
+## Run it
+
+1. Install [Node.js LTS](https://nodejs.org) (version 20.10 or newer). That's the only requirement. There's no `npm install` because the app has zero dependencies.
+2. In this folder:
+
+```bash
+npm run demo
+```
+
+3. Open http://localhost:3000.
+
+`npm run demo` fills the board with sample players and groups whose hosts accept requests automatically, so you can try every flow by yourself. Use `npm start` for a clean board, `npm run dev` to restart automatically when server files change, and `npm test` to run the test suite.
+
+Without any Discord settings, the site runs in **guest mode**: players pick a gamertag, chat in the group, and share their Discord with the squad in one click.
+
+## Discord: can it put everyone in a group chat?
+
+**Not as a group DM.** Discord only lets apps create group DMs through an old GameBridge endpoint that is capped at **10 active group DMs for the entire app**. That's fine for a test, but useless for a real site.
+
+**What Rally does instead does the same job:**
+
+1. Players click **Continue with Discord**. They approve the `identify` and `guilds.join` permissions once.
+2. When a group fills (or the host presses Launch), the bot adds everyone to your **party hub server** using that permission. They don't need an invite.
+3. The bot creates a **private voice channel with built-in text chat** that only the squad can see, then @mentions them with the squad list, gamertags and start time in each player's own time zone.
+4. Late joiners are added to the channel, leavers lose access, and the channel is deleted when the host ends the session or after `SESSION_HOURS`.
+5. Players who aren't on Discord, or whose add failed (for example because they're already in Discord's maximum number of servers), get a clear message and a **Retry** button. The on-site chat and **Share my Discord** button always work as a fallback.
+
+Xbox players can join Discord voice from their console, so the party channel doubles as party chat.
+
+### Setting it up (about 10 minutes)
+
+1. Create an app at https://discord.com/developers/applications.
+2. In **OAuth2**, copy the **Client ID** and **Client Secret**, and add this redirect: `http://localhost:3000/auth/discord/callback` (and later `https://your-domain/auth/discord/callback`).
+3. In **Bot**, click **Reset Token** and copy the token. No privileged intents are needed.
+4. Make a Discord server to be the party hub, for example "Rally Parties". In Discord, turn on **Settings → Advanced → Developer Mode**, then right-click the server and **Copy Server ID**.
+5. Copy `.env.example` to `.env` and fill in `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID`.
+6. Run `npm start`. The console prints a **bot invite link** with exactly the permissions the bot needs. Open it and add the bot to the hub server. When you restart, the console shows `Party server  <your server name>`.
+7. Test it with two Discord accounts in two browsers: create a group of size 2, join it from the other account, and the channel appears.
+
+The bot shows as offline in the member list. That's normal: Rally only calls Discord's REST API, so the bot never needs to connect.
+
+To get only Discord sign-in (verified badges, no bot), set just the client ID and secret.
+
+Limits to know about:
+
+- A Discord server holds 500 channels, so one hub supports about 500 parties at once. Channels are deleted when sessions end, and Rally makes overflow categories itself (50 channels each).
+- Set `DISCORD_PARTY_CHANNEL=text` if you'd rather have text channels than voice channels.
+
+## Deploying
+
+Any Node host with a persistent disk works (Render, Railway, Fly.io, a VPS). Set these environment variables:
+
+```
+NODE_ENV=production        # listens on 0.0.0.0
+PUBLIC_URL=https://your-domain.com
+TRUST_PROXY=true           # behind the host's HTTPS proxy
+SESSION_SECRET=<long random string>
+DATA_DIR=/data             # a mounted persistent disk
+# plus the DISCORD_* values
+```
+
+Remember to add `https://your-domain.com/auth/discord/callback` to the Discord app's redirects.
+
+Data lives in memory and is saved to `DATA_DIR/db.json`. That's fine for one server process and thousands of players. If you outgrow it, `server/store.js` is the only file that needs to change (Postgres is the natural next step).
+
+## Moderation
+
+- Players can block each other (no shared groups, hidden messages) and report players or groups. Reports keep a copy of the relevant chat as evidence.
+- Put Discord user IDs in `ADMIN_DISCORD_IDS` to make those people admins. Admins can read reports at `/api/admin/reports` and ban with `POST /api/admin/users/<id>/ban`, which also signs the player out and removes them from groups.
+- Inputs are length-limited and stripped of invisible characters. Everything is HTML-escaped on render, and writes are rate-limited and protected against cross-site requests.
+
+## Project layout
+
+```
+server/
+  index.js      startup and console output
+  app.js        HTTP server, security headers, page metadata for link previews
+  routes.js     the JSON API
+  groups.js     groups, joining, approvals, chat, ready checks, commends, Quick Match
+  party.js      turns a launched group into a Discord channel and keeps it in sync
+  discord.js    Discord REST + OAuth client
+  auth.js       sessions, guest accounts, Sign in with Discord, profiles
+  catalog.js    games, activities and default party sizes, regions, tags
+  realtime.js   live updates (Server-Sent Events)
+  store.js      in-memory data saved to data/db.json
+  demo.js       sample data for `npm run demo`
+public/         the web app (plain JavaScript modules, no build step)
+tests/          API tests, plus a fake Discord API to test the bot flow offline
+```
+
+Edit `server/catalog.js` to add games or change activities and party sizes.
+
+## Ideas for next steps
+
+- **Verified gamertags**: Sign in with Microsoft, using the Xbox Live user token, so gamertags can't be faked.
+- **Web push**, so notifications arrive even when the tab is closed.
+- **Discord slash commands** (`/lfg`) so people can post and join from inside the hub server.
+- Postgres and multiple server instances for large scale.

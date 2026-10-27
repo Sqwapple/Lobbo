@@ -1,0 +1,260 @@
+// Boot, header, global actions, notifications and link handling.
+import { html, cx } from './html.js';
+import { icon, logo } from './icons.js';
+import { api } from './api.js';
+import { state, on, bootstrap, connect, setMe, mergeDetail } from './store.js';
+import { setRoutes, render as renderRoute, navigate, onPopState } from './router.js';
+import { actions, registerActions } from './actions.js';
+import { startText, isNow, ago } from './format.js';
+import {
+  avatar, patch, toast, toastError, copyText, closeModal, setupModal, bumpUnseen, clearUnseen,
+  gameTile, busy, maybeAskNotifications,
+} from './ui.js';
+import { ensureSignedIn, openSignIn, openQuickMatch, openProfileSetup } from './dialogs.js';
+import { browseView } from './views/browse.js';
+import { groupView } from './views/group.js';
+import { createView } from './views/create.js';
+import { profileView } from './views/profile.js';
+import { userView } from './views/user.js';
+
+setRoutes([
+  { pattern: /^\/$/, view: browseView },
+  { pattern: /^\/g\/([A-Za-z0-9]+)\/?$/, view: groupView },
+  { pattern: /^\/create\/?$/, view: createView },
+  { pattern: /^\/profile\/?$/, view: profileView },
+  { pattern: /^\/u\/([A-Za-z0-9-]+)\/?$/, view: userView },
+]);
+
+// ---- Header ----------------------------------------------------------------------
+
+const myGroups = () =>
+  [...state.details.values()].filter((d) => d.status !== 'closed' && ['host', 'member', 'pending'].includes(d.role));
+
+// Things waiting on me: join requests to review, ready checks to answer.
+function attentionOf(d) {
+  let count = d.role === 'host' ? d.pending?.length || 0 : 0;
+  const check = d.readyCheck;
+  if (check && !check.doneAt && check.expiresAt > Date.now() && check.responses?.[state.me?.id] === undefined) count += 1;
+  return count;
+}
+
+function headerHtml() {
+  const me = state.me;
+  const mine = myGroups();
+  const attention = mine.reduce((sum, d) => sum + attentionOf(d), 0);
+  const path = location.pathname;
+  return html`<div class="header-inner">
+    <a class="brand" href="/" data-fk="brand">${logo()}<span>${state.config.appName}</span></a>
+    <nav class="nav" aria-label="Main">
+      <a class="${cx('nav-link', path === '/' && 'is-active')}" href="/" data-fk="nav-browse">Browse</a>
+      <a class="${cx('nav-link', path === '/create' && 'is-active')}" href="/create" data-fk="nav-create">Create</a>
+    </nav>
+    <div class="header-actions">
+      <span class="live" id="live-count" title="Players online right now"><span class="dot-live" aria-hidden="true"></span>${state.stats.online} online</span>
+      <button type="button" class="btn btn-primary btn-sm" data-action="quick-match" data-fk="h-quick">${icon('bolt')}<span class="hide-narrow">Quick Match</span></button>
+      ${me
+        ? html`<button type="button" class="icon-btn squads-btn" data-action="toggle-squads" data-fk="h-squads" aria-label="Your groups" aria-expanded="false" aria-controls="squads-pop">
+            ${icon('users')}${mine.length ? html`<span class="${cx('badge', attention && 'badge-hot')}">${attention || mine.length}</span>` : ''}
+          </button>
+          <a class="me-chip" href="/profile" data-fk="h-me" aria-label="Your profile">${avatar(me, 'sm')}<span class="hide-narrow">${me.gamertag}</span></a>`
+        : html`<button type="button" class="btn btn-ghost btn-sm" data-action="sign-in" data-fk="h-signin">Sign in</button>`}
+    </div>
+  </div>`;
+}
+
+function squadsHtml() {
+  const mine = myGroups();
+  return html`<h3>Your groups</h3>
+    ${mine.length
+      ? html`<ul>${mine.map((d) => {
+          const attention = attentionOf(d);
+          const role = d.role === 'host' ? 'Hosting' : d.role === 'pending' ? 'Requested' : d.status === 'launched' ? 'Playing' : 'Joined';
+          return html`<li><a class="squad-link" href="/g/${d.id}">
+            ${gameTile(d.game.id, d.game.name, 'sm')}
+            <span class="squad-text"><strong>${d.activity}</strong><small>${d.game.name} · ${role} · ${d.members.length}/${d.size}</small></span>
+            ${attention ? html`<span class="badge badge-hot">${attention}</span>` : ''}
+          </a></li>`;
+        })}</ul>`
+      : html`<p class="muted">You’re not in any groups yet.</p><button type="button" class="btn btn-primary btn-sm btn-block" data-action="quick-match">${icon('bolt')}Quick Match</button>`}`;
+}
+
+function renderHeader() {
+  patch(document.getElementById('header'), headerHtml());
+  const pop = document.getElementById('squads-pop');
+  if (!pop.hidden) patch(pop, squadsHtml());
+}
+
+function toggleSquads(force) {
+  const pop = document.getElementById('squads-pop');
+  const open = force ?? pop.hidden;
+  pop.hidden = !open;
+  document.querySelector('.squads-btn')?.setAttribute('aria-expanded', String(open));
+  if (open) patch(pop, squadsHtml());
+}
+
+// ---- Global actions ------------------------------------------------------------
+
+registerActions({
+  'close-modal': () => closeModal(),
+  'sign-in': () => openSignIn(),
+  async 'sign-out'() {
+    await api('/auth/logout', { method: 'POST' });
+    setMe(null);
+    toast({ title: 'Signed out' });
+    navigate('/');
+  },
+  'quick-match': (el) => openQuickMatch(el.dataset.game || ''),
+  'toggle-squads': () => toggleSquads(),
+  copy: (el) => copyText(el.dataset.copy, el.dataset.what || 'Text'),
+  reload: () => location.reload(),
+  async join(el) {
+    const id = el.dataset.id;
+    if (!(await ensureSignedIn('Sign in to join this group.'))) return;
+    const note = el.closest('form')?.querySelector('[name="note"]')?.value || '';
+    const data = await busy(el, () => api(`/groups/${id}/join`, { method: 'POST', body: { note } }));
+    if (!data) return;
+    const group = mergeDetail(data);
+    if (group.role === 'pending') {
+      toast({ title: 'Request sent', body: 'The host will review it. We’ll let you know.', kind: 'success' });
+    } else {
+      toast({ title: 'You’re in! 🎮', body: `${group.game.name}: ${group.activity}`, kind: 'success' });
+      if (location.pathname !== `/g/${id}`) navigate(`/g/${id}`);
+    }
+    maybeAskNotifications();
+  },
+});
+
+document.addEventListener('click', (event) => {
+  const el = event.target.closest('[data-action]');
+  if (el && !el.matches(':disabled')) {
+    const handler = actions[el.dataset.action];
+    if (handler) {
+      event.preventDefault();
+      Promise.resolve()
+        .then(() => handler(el, event))
+        .catch(toastError);
+      return;
+    }
+  }
+
+  // In-app navigation for same-origin links.
+  const link = event.target.closest('a[href]');
+  if (link && !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    const url = new URL(link.href, location.href);
+    const samePageAnchor = url.hash && url.pathname === location.pathname && url.search === location.search;
+    const internal = url.origin === location.origin && !samePageAnchor && !link.target && !link.hasAttribute('download') && !/^\/(auth|api)\//.test(url.pathname);
+    if (internal) {
+      event.preventDefault();
+      if (link.closest('#modal')) closeModal();
+      navigate(url.pathname + url.search);
+    }
+  }
+
+  const pop = document.getElementById('squads-pop');
+  if (!pop.hidden && !event.target.closest('#squads-pop, .squads-btn')) toggleSquads(false);
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') toggleSquads(false);
+});
+
+window.addEventListener('popstate', onPopState);
+document.addEventListener('routechange', () => {
+  toggleSquads(false);
+  renderHeader();
+});
+
+// ---- Live events -------------------------------------------------------------------
+
+on('auth', () => {
+  connect();
+  renderHeader();
+  renderRoute();
+});
+on('me', renderHeader);
+on('details', renderHeader);
+on('stats', () => {
+  const live = document.getElementById('live-count');
+  if (live) live.lastChild.textContent = `${state.stats.online} online`;
+});
+on('connection', () => {
+  document.body.classList.toggle('is-offline', state.everConnected && state.connection !== 'online');
+});
+
+on('notify', (note) => {
+  const onPage = note.groupId && location.pathname === `/g/${note.groupId}`;
+  const kind = ['declined', 'kicked'].includes(note.kind) ? 'warn' : ['accepted', 'commend', 'launch'].includes(note.kind) ? 'success' : 'info';
+  toast({
+    title: note.title,
+    body: note.body,
+    kind,
+    timeout: note.important ? 9000 : 5000,
+    action: note.groupId && !onPage ? { label: 'View', href: `/g/${note.groupId}` } : null,
+  });
+  if (!document.hidden) return;
+  bumpUnseen();
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      const notification = new Notification(note.title, { body: note.body, tag: `${note.kind}:${note.groupId || ''}`, icon: '/favicon.svg' });
+      notification.onclick = () => {
+        window.focus();
+        if (note.groupId) navigate(`/g/${note.groupId}`);
+        notification.close();
+      };
+    } catch {
+      // some browsers only allow notifications from a service worker
+    }
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) clearUnseen();
+});
+
+// Keep "in 5 min" / "2 min ago" labels fresh.
+setInterval(() => {
+  for (const el of document.querySelectorAll('[data-start]')) {
+    const startAt = Number(el.dataset.start) || null;
+    const text = el.querySelector('.when-text');
+    if (text) text.textContent = startText(startAt);
+    el.classList.toggle('when-now', isNow(startAt));
+  }
+  for (const el of document.querySelectorAll('[data-ago]')) el.textContent = ago(Number(el.dataset.ago));
+}, 20_000);
+
+// ---- Boot --------------------------------------------------------------------------
+
+const AUTH_ERRORS = {
+  cancelled: 'Discord sign-in was cancelled.',
+  expired: 'That sign-in link expired. Try again.',
+  failed: 'Discord sign-in didn’t work. Try again.',
+  banned: 'This account has been banned.',
+};
+
+async function boot() {
+  setupModal();
+  try {
+    await bootstrap();
+  } catch (err) {
+    document.getElementById('main').innerHTML = String(html`<section class="page narrow"><div class="panel center-panel"><h1>Can’t reach the server</h1><p class="muted">${err.message}</p><button type="button" class="btn btn-primary" data-action="reload">Try again</button></div></section>`);
+    return;
+  }
+
+  const params = new URLSearchParams(location.search);
+  const authError = params.get('auth');
+  if (authError) {
+    params.delete('auth');
+    const rest = params.toString();
+    history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : ''));
+  }
+
+  renderHeader();
+  connect();
+  renderRoute();
+  document.documentElement.classList.add('is-ready');
+
+  if (authError) toast({ title: AUTH_ERRORS[authError] || 'Sign-in failed.', kind: 'error' });
+  if (state.me?.needsProfile) openProfileSetup();
+}
+
+boot();

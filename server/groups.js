@@ -1,0 +1,726 @@
+// LFG groups: the board, joining, approvals, launching, ready checks, chat and commends.
+import { config } from './config.js';
+import { HttpError } from './lib/http.js';
+import { randomId } from './lib/util.js';
+import { rateLimit } from './lib/ratelimit.js';
+import * as v from './validate.js';
+import { GAME_MAP, PLATFORMS, REGIONS, LANGUAGES, SKILLS, TAGS, COMMENDS, REPORT_REASONS, keys } from './catalog.js';
+import { createParty } from './party.js';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const MAX_HOSTED = 3;
+const MAX_ACTIVE = 8;
+const MAX_PENDING = 30;
+const CHAT_HISTORY = 200;
+
+const PLATFORM_KEYS = keys(PLATFORMS);
+const REGION_KEYS = keys(REGIONS);
+const LANGUAGE_KEYS = keys(LANGUAGES);
+const SKILL_KEYS = keys(SKILLS);
+const COMMEND_KEYS = keys(COMMENDS);
+const REPORT_KEYS = keys(REPORT_REASONS);
+
+export const statusOf = (g) =>
+  g.closedAt ? 'closed' : g.launchedAt ? 'launched' : g.memberIds.length >= g.size ? 'full' : 'open';
+
+// The shape every stored group has. Used by create() and the demo seeder.
+export function newGroupRecord(fields) {
+  return {
+    id: randomId(8),
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    memberIds: [fields.hostId],
+    pending: [],
+    kicked: [],
+    partyIds: [],
+    chat: [],
+    contacts: {},
+    commends: {},
+    readyCheck: null,
+    discord: null,
+    launchedAt: null,
+    closedAt: null,
+    closeReason: null,
+    startAt: null,
+    joinMode: 'open',
+    platforms: [],
+    region: 'any',
+    language: 'any',
+    mic: false,
+    skill: 'any',
+    tags: [],
+    adult: false,
+    discordOnly: false,
+    autoLaunch: true,
+    description: '',
+    ...fields,
+  };
+}
+
+export function createGroups({ store, hub, auth }) {
+  const { users, groups } = store.data;
+  const party = createParty({ store, auth, publish, system });
+  const hooks = { onRequest: null };
+
+  // ---- Views ---------------------------------------------------------------
+
+  function publicGroup(g) {
+    return {
+      id: g.id,
+      game: { id: g.gameId, name: g.gameName },
+      activity: g.activity,
+      description: g.description,
+      size: g.size,
+      hostId: g.hostId,
+      members: g.memberIds.map((id) => auth.publicUser(users[id])).filter(Boolean),
+      status: statusOf(g),
+      joinMode: g.joinMode,
+      startAt: g.startAt,
+      createdAt: g.createdAt,
+      launchedAt: g.launchedAt,
+      closedAt: g.closedAt,
+      platforms: g.platforms,
+      region: g.region,
+      language: g.language,
+      mic: g.mic,
+      skill: g.skill,
+      tags: g.tags,
+      adult: g.adult,
+      discordOnly: g.discordOnly,
+      pendingCount: g.pending.length,
+      discordParty: Boolean(g.discord?.channelId),
+    };
+  }
+
+  function roleOf(g, userId) {
+    if (!userId) return 'none';
+    if (g.hostId === userId) return 'host';
+    if (g.memberIds.includes(userId)) return 'member';
+    if (g.pending.some((p) => p.userId === userId)) return 'pending';
+    if (g.closedAt && g.partyIds.includes(userId)) return 'alumni';
+    return 'none';
+  }
+
+  // Chat is sent once (on page load) and then streamed, so live updates leave it out.
+  function detailFor(g, viewerId, { withChat = false } = {}) {
+    const role = roleOf(g, viewerId);
+    const detail = { ...publicGroup(g), role, autoLaunch: g.autoLaunch };
+    if (role === 'pending') {
+      const request = g.pending.find((p) => p.userId === viewerId);
+      detail.myRequest = { note: request.note, at: request.at };
+    }
+    if (role === 'host') {
+      detail.pending = g.pending
+        .map((p) => ({ user: auth.publicUser(users[p.userId]), note: p.note, at: p.at }))
+        .filter((p) => p.user);
+    }
+    if (role === 'host' || role === 'member' || role === 'alumni') {
+      detail.contacts = g.contacts;
+      detail.readyCheck = g.readyCheck;
+      detail.discord = discordView(g);
+      detail.partyIds = g.partyIds;
+      detail.commended = g.commends[viewerId] || {};
+      detail.people = peopleOf(g);
+      if (withChat) detail.chat = g.chat;
+    }
+    return detail;
+  }
+
+  function discordView(g) {
+    if (!party.enabled) return { enabled: false };
+    const d = g.discord;
+    return { enabled: true, status: d?.status || 'idle', url: d?.url || null, error: d?.error || null, members: d?.members || {} };
+  }
+
+  // Everyone a viewer might need a name for: members, past party members, chat authors.
+  function peopleOf(g) {
+    const ids = new Set([...g.memberIds, ...g.partyIds]);
+    for (const message of g.chat) if (message.userId) ids.add(message.userId);
+    const people = {};
+    for (const id of ids) {
+      const person = auth.publicUser(users[id]);
+      if (person) people[id] = person;
+    }
+    return people;
+  }
+
+  const audienceOf = (g) =>
+    new Set([...g.memberIds, ...g.pending.map((p) => p.userId), ...(g.closedAt ? g.partyIds : [])]);
+  const chatAudienceOf = (g) => new Set([...g.memberIds, ...(g.closedAt ? g.partyIds : [])]);
+
+  // ---- Live updates ----------------------------------------------------------
+
+  function publish(g, { dropped = [] } = {}) {
+    g.updatedAt = Date.now();
+    store.save();
+    if (g.closedAt) hub.broadcast('group:remove', { id: g.id });
+    else hub.broadcast('group', publicGroup(g));
+    const audience = audienceOf(g);
+    for (const id of audience) hub.toUser(id, 'detail', detailFor(g, id));
+    for (const id of dropped) if (!audience.has(id)) hub.toUser(id, 'detail:remove', { id: g.id });
+    scheduleStats();
+  }
+
+  function addMessage(g, fields) {
+    const message = { id: randomId(10), at: Date.now(), ...fields };
+    g.chat.push(message);
+    if (g.chat.length > CHAT_HISTORY) g.chat.splice(0, g.chat.length - CHAT_HISTORY);
+    const person = message.userId ? auth.publicUser(users[message.userId]) : null;
+    for (const id of chatAudienceOf(g)) hub.toUser(id, 'chat', { groupId: g.id, message, person });
+    store.save();
+    return message;
+  }
+
+  function system(g, text) {
+    return addMessage(g, { kind: 'system', text });
+  }
+
+  const notify = (userId, payload) => hub.toUser(userId, 'notify', payload);
+
+  function stats() {
+    let openGroups = 0;
+    let openSlots = 0;
+    let partiesToday = 0;
+    const since = Date.now() - DAY;
+    for (const g of Object.values(groups)) {
+      if (g.launchedAt && g.launchedAt > since) partiesToday += 1;
+      if (g.closedAt) continue;
+      const free = g.size - g.memberIds.length;
+      if (free > 0) {
+        openGroups += 1;
+        openSlots += free;
+      }
+    }
+    return { online: hub.onlineCount(), openGroups, openSlots, partiesToday };
+  }
+
+  let statsTimer = null;
+  function scheduleStats() {
+    if (statsTimer) return;
+    statsTimer = setTimeout(() => {
+      statsTimer = null;
+      hub.broadcast('stats', stats());
+    }, 1000);
+    statsTimer.unref();
+  }
+  hub.onPresenceChange(scheduleStats);
+
+  // Groups the player should see in "Your groups" (plus ones that ended in the last day).
+  function groupsFor(userId) {
+    const cutoff = Date.now() - DAY;
+    return Object.values(groups).filter((g) => (!g.closedAt || g.closedAt > cutoff) && audienceOf(g).has(userId));
+  }
+
+  function connect(ctx) {
+    const client = hub.connect(ctx.req, ctx.res, ctx.user?.id || null);
+    hub.send(client, 'snapshot', {
+      groups: Object.values(groups).filter((g) => !g.closedAt).map(publicGroup),
+      details: ctx.user ? groupsFor(ctx.user.id).map((g) => detailFor(g, ctx.user.id)) : [],
+      stats: stats(),
+      me: ctx.user ? auth.me(ctx.user) : null,
+    });
+  }
+
+  // ---- Helpers -------------------------------------------------------------
+
+  function requireProfile(user) {
+    if (!user.gamertag) throw new HttpError(400, 'Add your gamertag to your profile first.');
+  }
+
+  function assertHost(g, user) {
+    if (g.hostId !== user.id) throw new HttpError(403, 'Only the host can do that.');
+  }
+
+  function assertActive(g) {
+    if (g.closedAt) throw new HttpError(410, 'This group has ended.');
+  }
+
+  const activeGroupsOf = (userId) => Object.values(groups).filter((g) => !g.closedAt && g.memberIds.includes(userId));
+
+  function parseStart(value) {
+    if (value === undefined || value === null || value === '' || value === 'now') return null;
+    const at = Number(value);
+    if (!Number.isFinite(at)) throw new HttpError(400, 'Choose a valid start time.');
+    if (at - Date.now() < 5 * MINUTE) return null; // close enough to "now"
+    if (at - Date.now() > 14 * DAY) throw new HttpError(400, 'You can schedule up to 14 days ahead.');
+    return Math.round(at);
+  }
+
+  function parseGroup(body) {
+    const gameId = v.oneOf(body.gameId, Object.keys(GAME_MAP), 'game');
+    return {
+      gameId,
+      gameName: gameId === 'other' ? v.text(body.gameName, { field: 'Game name', max: 40, required: true }) : GAME_MAP[gameId].name,
+      activity: v.text(body.activity, { field: 'Activity', max: 40, required: true }),
+      description: v.text(body.description, { field: 'Description', max: 300, multiline: true }),
+      size: v.integer(body.size, { field: 'Group size', min: 2, max: 16 }),
+      startAt: parseStart(body.startAt),
+      joinMode: v.oneOf(body.joinMode ?? 'open', ['open', 'approval'], 'join mode'),
+      platforms: v.someOf(body.platforms, PLATFORM_KEYS, 'platforms'),
+      region: v.oneOf(body.region ?? 'any', REGION_KEYS, 'region'),
+      language: v.oneOf(body.language ?? 'any', LANGUAGE_KEYS, 'language'),
+      mic: v.flag(body.mic),
+      skill: v.oneOf(body.skill ?? 'any', SKILL_KEYS, 'skill level'),
+      tags: v.someOf(body.tags, TAGS, 'tags', 5),
+      adult: v.flag(body.adult),
+      discordOnly: config.discord.loginEnabled && v.flag(body.discordOnly),
+      autoLaunch: body.autoLaunch === undefined ? true : v.flag(body.autoLaunch),
+    };
+  }
+
+  // Why a player can't join, or null if they can.
+  function joinProblem(g, user) {
+    if (g.closedAt) return [410, 'This group has ended.'];
+    if (g.kicked.includes(user.id)) return [403, 'The host removed you from this group.'];
+    const others = g.memberIds.map((id) => users[id]).filter(Boolean);
+    if (others.some((other) => other.blocked?.includes(user.id) || user.blocked?.includes(other.id))) {
+      return [403, 'You can’t join this group.'];
+    }
+    if (g.adult && !user.adult) return [403, 'This group is 18+. Confirm your age in your profile to join.'];
+    if (g.discordOnly && !user.discord) return [403, 'The host only accepts players with Discord linked. Link it in your profile.'];
+    if (g.memberIds.length >= g.size) return [409, 'This group is full.'];
+    return null;
+  }
+
+  // ---- Creating and editing ------------------------------------------------
+
+  function create(host, body) {
+    requireProfile(host);
+    rateLimit(`create:${host.id}`, 6, 10 * MINUTE, 'You’ve made a lot of groups recently. Try again in a few minutes.');
+    const active = activeGroupsOf(host.id);
+    if (active.filter((g) => g.hostId === host.id).length >= MAX_HOSTED) {
+      throw new HttpError(409, `You can host up to ${MAX_HOSTED} groups at once. End one first.`);
+    }
+    if (active.length >= MAX_ACTIVE) throw new HttpError(409, `You’re already in ${MAX_ACTIVE} groups. Leave one first.`);
+    const g = newGroupRecord({ ...parseGroup(body), hostId: host.id });
+    groups[g.id] = g;
+    system(g, `${host.gamertag} created the group.`);
+    if (host.autoShare) shareContact(g, host, { quiet: true });
+    publish(g);
+    return g;
+  }
+
+  function update(g, host, body) {
+    assertHost(g, host);
+    assertActive(g);
+    if ('description' in body) g.description = v.text(body.description, { field: 'Description', max: 300, multiline: true });
+    if ('size' in body) g.size = v.integer(body.size, { field: 'Group size', min: Math.max(2, g.memberIds.length), max: 16 });
+    if ('joinMode' in body) g.joinMode = v.oneOf(body.joinMode, ['open', 'approval'], 'join mode');
+    if ('startAt' in body) g.startAt = parseStart(body.startAt);
+    if ('mic' in body) g.mic = v.flag(body.mic);
+    if ('autoLaunch' in body) g.autoLaunch = v.flag(body.autoLaunch);
+    system(g, `${host.gamertag} updated the group details.`);
+    publish(g);
+    if (!g.launchedAt && g.autoLaunch && g.memberIds.length >= g.size) launch(g, { auto: true });
+  }
+
+  // ---- Joining and leaving -------------------------------------------------
+
+  function join(g, user, body = {}) {
+    requireProfile(user);
+    rateLimit(`join:${user.id}`, 30, MINUTE);
+    if (g.memberIds.includes(user.id)) return 'member';
+    if (g.pending.some((p) => p.userId === user.id)) return 'pending';
+    const problem = joinProblem(g, user);
+    if (problem) throw new HttpError(...problem);
+    if (activeGroupsOf(user.id).length >= MAX_ACTIVE) throw new HttpError(409, `You’re already in ${MAX_ACTIVE} groups. Leave one first.`);
+    const note = v.text(body.note, { field: 'Note', max: 140 });
+
+    if (g.joinMode === 'approval' && g.hostId !== user.id) {
+      if (g.pending.length >= MAX_PENDING) throw new HttpError(409, 'This group has lots of requests already. Try another one.');
+      g.pending.push({ userId: user.id, note, at: Date.now() });
+      notify(g.hostId, { kind: 'request', groupId: g.id, title: 'New join request', body: `${user.gamertag} wants to join your ${g.gameName} group.` });
+      publish(g);
+      hooks.onRequest?.(g, user);
+      return 'pending';
+    }
+    addMember(g, user);
+    return 'member';
+  }
+
+  function addMember(g, user) {
+    g.memberIds.push(user.id);
+    g.pending = g.pending.filter((p) => p.userId !== user.id);
+    if (g.launchedAt && !g.partyIds.includes(user.id)) g.partyIds.push(user.id);
+    system(g, `${user.gamertag} joined the group.`);
+    if (user.autoShare) shareContact(g, user, { quiet: true });
+    if (user.id !== g.hostId) {
+      notify(g.hostId, { kind: 'join', groupId: g.id, title: `${user.gamertag} joined`, body: `${g.gameName}: ${g.memberIds.length}/${g.size} players` });
+    }
+    const full = g.memberIds.length >= g.size;
+    if (full && !g.launchedAt && !g.autoLaunch) {
+      notify(g.hostId, { kind: 'full', groupId: g.id, title: 'Your group is full!', body: 'Launch the party when everyone’s ready.', important: true });
+    }
+    publish(g);
+    if (g.launchedAt) party.syncMember(g, user).catch((err) => console.error('[party] sync failed', err));
+    else if (full && g.autoLaunch) launch(g, { auto: true });
+  }
+
+  function accept(g, host, userId) {
+    assertHost(g, host);
+    assertActive(g);
+    const request = g.pending.find((p) => p.userId === userId);
+    if (!request) throw new HttpError(404, 'That request isn’t pending anymore.');
+    if (g.memberIds.length >= g.size) throw new HttpError(409, 'Your group is full. Make it bigger or remove someone first.');
+    const user = users[userId];
+    if (!user || user.banned) {
+      g.pending = g.pending.filter((p) => p !== request);
+      publish(g);
+      throw new HttpError(404, 'That player is no longer around.');
+    }
+    notify(userId, { kind: 'accepted', groupId: g.id, title: 'You’re in!', body: `${host.gamertag} accepted you into their ${g.gameName} group.`, important: true });
+    addMember(g, user);
+  }
+
+  function decline(g, host, userId) {
+    assertHost(g, host);
+    const before = g.pending.length;
+    g.pending = g.pending.filter((p) => p.userId !== userId);
+    if (g.pending.length === before) return;
+    notify(userId, { kind: 'declined', groupId: g.id, title: 'Request not accepted', body: `The ${g.gameName} group went another way this time.` });
+    publish(g, { dropped: [userId] });
+  }
+
+  function leave(g, user) {
+    if (g.pending.some((p) => p.userId === user.id)) {
+      g.pending = g.pending.filter((p) => p.userId !== user.id);
+      publish(g, { dropped: [user.id] });
+      return;
+    }
+    if (!g.memberIds.includes(user.id)) return;
+    removeMember(g, user.id, `${user.gamertag} left the group.`);
+  }
+
+  function kick(g, host, userId) {
+    assertHost(g, host);
+    assertActive(g);
+    if (userId === host.id) throw new HttpError(400, 'Use Leave to leave your own group.');
+    if (!g.memberIds.includes(userId)) throw new HttpError(404, 'That player isn’t in your group.');
+    g.kicked.push(userId);
+    g.partyIds = g.partyIds.filter((id) => id !== userId);
+    notify(userId, { kind: 'kicked', groupId: g.id, title: 'Removed from group', body: `The host removed you from the ${g.gameName} group.` });
+    removeMember(g, userId, `${users[userId]?.gamertag || 'A player'} was removed by the host.`);
+  }
+
+  function removeMember(g, userId, message) {
+    g.memberIds = g.memberIds.filter((id) => id !== userId);
+    delete g.contacts[userId];
+    if (g.readyCheck) delete g.readyCheck.responses[userId];
+    if (users[userId]) party.removeMember(g, users[userId]);
+    if (!g.memberIds.length) {
+      close(g, 'empty', { dropped: [userId] });
+      return;
+    }
+    if (g.hostId === userId) {
+      g.hostId = g.memberIds[0];
+      const newHost = users[g.hostId];
+      system(g, `${message} ${newHost?.gamertag || 'Someone'} is the host now.`);
+      notify(g.hostId, { kind: 'host', groupId: g.id, title: 'You’re the host now', body: `You’re in charge of the ${g.gameName} group.` });
+    } else {
+      system(g, message);
+    }
+    publish(g, { dropped: [userId] });
+  }
+
+  // ---- Launching and ending ------------------------------------------------
+
+  function launch(g, { auto = false } = {}) {
+    assertActive(g);
+    if (g.launchedAt) return;
+    if (!auto && g.memberIds.length < 2) throw new HttpError(400, 'You need at least 2 players to launch.');
+    g.launchedAt = Date.now();
+    g.partyIds = [...g.memberIds];
+    system(g, auto ? 'The group is full. Party launched! 🎮' : 'The host launched the party! 🎮');
+    const next = party.enabled ? 'Setting up your private Discord channel…' : 'Share your Discord in the group chat to link up.';
+    for (const id of g.memberIds) {
+      notify(id, { kind: 'launch', groupId: g.id, title: 'Party launched!', body: `${g.gameName}: ${next}`, important: true });
+    }
+    publish(g);
+    party.launch(g).catch((err) => console.error('[party] launch failed', err));
+  }
+
+  function launchByHost(g, host) {
+    assertHost(g, host);
+    launch(g);
+  }
+
+  function end(g, host) {
+    assertHost(g, host);
+    close(g, 'ended');
+  }
+
+  function close(g, reason, { dropped = [] } = {}) {
+    if (g.closedAt) return;
+    const pendingIds = g.pending.map((p) => p.userId);
+    g.closedAt = Date.now();
+    g.closeReason = reason;
+    g.pending = [];
+    g.readyCheck = null;
+    const messages = {
+      ended: 'The host ended the session. GG! 👋',
+      expired: 'This group expired.',
+      empty: 'Everyone left, so the group closed.',
+      banned: 'A moderator closed this group.',
+    };
+    system(g, messages[reason] || 'This group closed.');
+    party.close(g).catch((err) => console.error('[party] close failed', err));
+    publish(g, { dropped: [...dropped, ...pendingIds] });
+  }
+
+  // ---- Ready checks ------------------------------------------------------------
+
+  function startReadyCheck(g, host) {
+    assertHost(g, host);
+    assertActive(g);
+    if (g.memberIds.length < 2) throw new HttpError(400, 'You need at least 2 players for a ready check.');
+    rateLimit(`ready:${g.id}`, 4, MINUTE);
+    g.readyCheck = { id: randomId(6), startedAt: Date.now(), expiresAt: Date.now() + MINUTE, doneAt: null, responses: { [host.id]: true } };
+    system(g, `${host.gamertag} started a ready check.`);
+    for (const id of g.memberIds) {
+      if (id !== host.id) notify(id, { kind: 'ready', groupId: g.id, title: 'Ready check!', body: `${g.gameName}: are you ready?`, important: true });
+    }
+    publish(g);
+  }
+
+  function respondReady(g, user, ready) {
+    if (!g.memberIds.includes(user.id)) throw new HttpError(403, 'Join the group first.');
+    const check = g.readyCheck;
+    if (!check || check.doneAt || check.expiresAt < Date.now()) throw new HttpError(410, 'There’s no ready check running.');
+    check.responses[user.id] = v.flag(ready);
+    if (g.memberIds.every((id) => check.responses[id] === true)) {
+      check.doneAt = Date.now();
+      system(g, 'Everyone is ready! ✅');
+    } else if (!check.responses[user.id]) {
+      system(g, `${user.gamertag} isn’t ready yet.`);
+    }
+    publish(g);
+  }
+
+  // ---- Chat and contact sharing ----------------------------------------------
+
+  function postChat(g, user, text) {
+    assertActive(g);
+    if (!g.memberIds.includes(user.id)) throw new HttpError(403, 'Join the group to chat.');
+    rateLimit(`chat:${user.id}`, 8, 10_000, 'Slow down, you’re sending messages too fast.');
+    addMessage(g, { kind: 'user', userId: user.id, text: v.text(text, { field: 'Message', max: 500, required: true, multiline: true }) });
+  }
+
+  function shareContact(g, user, { quiet = false } = {}) {
+    if (!quiet) assertActive(g);
+    if (!g.memberIds.includes(user.id)) throw new HttpError(403, 'Join the group first.');
+    const card = { gamertag: user.gamertag, discord: user.discord?.username || user.discordHandle || null };
+    if (!card.discord && !quiet) throw new HttpError(400, 'Add your Discord username to your profile first.');
+    const previous = g.contacts[user.id];
+    g.contacts[user.id] = card;
+    if (!previous || previous.discord !== card.discord) addMessage(g, { kind: 'contact', userId: user.id, contact: card });
+    if (!quiet) publish(g);
+  }
+
+  function askContacts(g, host) {
+    assertHost(g, host);
+    assertActive(g);
+    rateLimit(`ask:${g.id}`, 2, MINUTE);
+    system(g, `${host.gamertag} asked everyone to share their Discord so the squad can party up.`);
+    for (const id of g.memberIds) {
+      if (id !== host.id && !g.contacts[id]) {
+        notify(id, { kind: 'contacts', groupId: g.id, title: 'Share your Discord', body: `${host.gamertag} asked the squad to share their Discord.`, important: true });
+      }
+    }
+  }
+
+  // ---- Reputation, reports, moderation ---------------------------------------
+
+  function commend(g, user, body) {
+    const targetId = String(body.userId || '');
+    const kind = v.oneOf(body.kind, COMMEND_KEYS, 'commend');
+    if (!g.launchedAt) throw new HttpError(400, 'You can commend teammates once the party has launched.');
+    if (targetId === user.id) throw new HttpError(400, 'Nice try, but you can’t commend yourself.');
+    if (!g.partyIds.includes(user.id) || !g.partyIds.includes(targetId)) {
+      throw new HttpError(403, 'You can only commend players you partied with.');
+    }
+    const target = users[targetId];
+    if (!target) throw new HttpError(404, 'Player not found.');
+    const given = (g.commends[user.id] ||= {});
+    if (given[targetId]) throw new HttpError(409, 'You already commended this player for this session.');
+    given[targetId] = kind;
+    target.commends[kind] = (target.commends[kind] || 0) + 1;
+    const label = COMMENDS.find(([key]) => key === kind)[1];
+    notify(targetId, { kind: 'commend', groupId: g.id, title: 'You got a commend! ⭐', body: `${user.gamertag}: ${label}` });
+    hub.toUser(targetId, 'me', auth.me(target));
+    publish(g);
+    refreshUser(target);
+  }
+
+  function report(user, body) {
+    rateLimit(`report:${user.id}`, 10, HOUR);
+    const reason = v.oneOf(body.reason, REPORT_KEYS, 'reason');
+    const details = v.text(body.details, { field: 'Details', max: 500, multiline: true });
+    const target = body.userId ? users[body.userId] : null;
+    const g = body.groupId ? groups[body.groupId] : null;
+    if (!target && !g) throw new HttpError(400, 'Choose a player or group to report.');
+    store.data.reports.push({
+      id: randomId(10),
+      at: Date.now(),
+      by: user.id,
+      userId: target?.id || null,
+      groupId: g?.id || null,
+      reason,
+      details,
+      // Keep the evidence, since groups and chats are deleted after a few days.
+      evidence: g
+        ? { game: g.gameName, activity: g.activity, description: g.description, chat: g.chat.filter((m) => !target || m.userId === target.id).slice(-20) }
+        : null,
+    });
+    if (store.data.reports.length > 5000) store.data.reports.splice(0, store.data.reports.length - 5000);
+    store.save();
+  }
+
+  function ban(admin, userId) {
+    if (!auth.isAdmin(admin)) throw new HttpError(403, 'Admins only.');
+    const target = users[userId];
+    if (!target) throw new HttpError(404, 'Player not found.');
+    target.banned = true;
+    for (const g of Object.values(groups)) {
+      if (g.closedAt) continue;
+      if (g.hostId === userId) close(g, 'banned');
+      else if (g.memberIds.includes(userId)) removeMember(g, userId, `${target.gamertag} left the group.`);
+      else if (g.pending.some((p) => p.userId === userId)) leave(g, target);
+    }
+    for (const [key, session] of Object.entries(store.data.sessions)) if (session.userId === userId) delete store.data.sessions[key];
+    store.save();
+  }
+
+  // Re-broadcast a player's groups after their name, avatar or reputation changes.
+  function refreshUser(user) {
+    for (const g of Object.values(groups)) {
+      if (!g.closedAt && (g.memberIds.includes(user.id) || g.pending.some((p) => p.userId === user.id))) publish(g);
+    }
+  }
+
+  function profile(userId, viewer) {
+    const user = users[userId];
+    if (!user || user.banned) throw new HttpError(404, 'Player not found.');
+    return {
+      user: auth.profileOf(user),
+      hosting: Object.values(groups).filter((g) => !g.closedAt && g.hostId === user.id).map(publicGroup),
+      blockedByYou: Boolean(viewer?.blocked?.includes(user.id)),
+    };
+  }
+
+  // ---- Quick Match -------------------------------------------------------------
+
+  // Drops the player into the best open group for a game, or starts one others can join.
+  function quickMatch(user, body) {
+    requireProfile(user);
+    rateLimit(`quick:${user.id}`, 12, MINUTE);
+    const gameId = v.oneOf(body.gameId, Object.keys(GAME_MAP).filter((id) => id !== 'other'), 'game');
+    const activity = v.text(body.activity, { field: 'Activity', max: 40 });
+    const platform = body.platform ? v.oneOf(body.platform, PLATFORM_KEYS, 'platform') : null;
+    const now = Date.now();
+
+    const score = (g) => {
+      let points = (g.memberIds.length / g.size) * 4; // nearly-full groups first
+      if (g.memberIds.some((id) => hub.isOnline(id))) points += 3; // someone is actually around
+      if (platform && g.platforms.includes(platform)) points += 2;
+      points += g.language === 'any' || user.languages?.includes(g.language) ? 2 : -6;
+      if (g.region === 'any' || g.region === user.region) points += 2;
+      if (g.mic === Boolean(user.mic)) points += 1;
+      return points;
+    };
+    const candidates = Object.values(groups).filter((g) =>
+      g.gameId === gameId &&
+      g.joinMode === 'open' &&
+      !g.memberIds.includes(user.id) &&
+      (!activity || g.activity.toLowerCase() === activity.toLowerCase()) &&
+      (!g.startAt || g.startAt - now < 30 * MINUTE) &&
+      (!platform || !g.platforms.length || g.platforms.includes(platform)) &&
+      !joinProblem(g, user));
+    candidates.sort((a, b) => score(b) - score(a));
+
+    if (candidates.length) {
+      join(candidates[0], user);
+      return { group: candidates[0], matched: true };
+    }
+    const game = GAME_MAP[gameId];
+    const preset = game.activities.find((a) => a.name.toLowerCase() === activity.toLowerCase()) || game.activities[0];
+    const group = create(user, {
+      gameId,
+      activity: activity || preset.name,
+      size: preset.size,
+      joinMode: 'open',
+      autoLaunch: true,
+      platforms: platform ? [platform] : user.platforms,
+      region: user.region || 'any',
+      language: user.languages?.[0] || 'any',
+      mic: user.mic,
+      description: 'Made with Quick Match. Jump in!',
+    });
+    return { group, matched: false };
+  }
+
+  // ---- Housekeeping --------------------------------------------------------------
+
+  function sweep() {
+    const now = Date.now();
+    for (const g of Object.values(groups)) {
+      if (g.closedAt) {
+        if (now - g.closedAt > 3 * DAY) delete groups[g.id];
+        continue;
+      }
+      const expiresAt = g.launchedAt
+        ? g.launchedAt + config.sessionHours * HOUR
+        : g.startAt
+          ? g.startAt + 2 * HOUR
+          : g.createdAt + 3 * HOUR;
+      if (now >= expiresAt) {
+        close(g, 'expired');
+        continue;
+      }
+      const check = g.readyCheck;
+      if (check && !check.doneAt && now >= check.expiresAt) {
+        check.doneAt = now;
+        const waiting = g.memberIds.filter((id) => check.responses[id] !== true).map((id) => users[id]?.gamertag).filter(Boolean);
+        system(g, waiting.length ? `Ready check ended. Not ready: ${waiting.join(', ')}.` : 'Everyone is ready! ✅');
+        publish(g);
+      }
+    }
+    for (const [key, session] of Object.entries(store.data.sessions)) if (session.expiresAt < now) delete store.data.sessions[key];
+    party.sweep(Object.values(groups));
+  }
+  const sweeper = setInterval(sweep, 15_000);
+  sweeper.unref();
+
+  return {
+    hooks,
+    connect,
+    publicGroup,
+    detailFor,
+    create,
+    update,
+    join,
+    accept,
+    decline,
+    leave,
+    kick,
+    launchByHost,
+    end,
+    startReadyCheck,
+    respondReady,
+    postChat,
+    shareContact,
+    askContacts,
+    commend,
+    report,
+    ban,
+    refreshUser,
+    profile,
+    quickMatch,
+    retryDiscord: (g, user) => {
+      if (!g.memberIds.includes(user.id)) throw new HttpError(403, 'Join the group first.');
+      return party.retry(g, user);
+    },
+    stop: () => clearInterval(sweeper),
+  };
+}
