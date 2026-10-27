@@ -158,7 +158,7 @@ export function createAuth(store) {
       return user;
     } catch (err) {
       console.warn(`[auth] Discord sign-in failed: ${err.message}`);
-      return fail('failed');
+      return fail(err.busy ? 'busy' : 'failed');
     }
   }
 

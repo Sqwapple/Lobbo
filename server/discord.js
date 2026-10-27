@@ -45,8 +45,14 @@ export class DiscordError extends Error {
     this.status = status;
     this.code = body?.code;
     this.error = body?.error; // OAuth errors, e.g. "invalid_client"
+    // Discord is turning this server away for now, rather than saying no to the request itself.
+    this.busy = status === 429;
   }
 }
+
+// What a 429 that won't clear up in a few seconds means. Free hosting shares its IP address with
+// other apps, and Discord blocks the whole address for a while when one of them floods it.
+const BUSY = 'Discord is turning this server away for now (too many requests from its IP address). It usually clears up within an hour.';
 
 async function request(method, route, { body, form, auth = 'bot', token, reason } = {}) {
   const headers = { 'User-Agent': `DiscordBot (${config.publicUrl}, 0.1.0)` };
@@ -70,10 +76,17 @@ async function request(method, route, { body, form, auth = 'bot', token, reason 
       body: payload,
       signal: AbortSignal.timeout(15_000),
     });
-    if (res.status === 429 && attempt < 3) {
-      const info = await res.json().catch(() => ({}));
-      await sleep(Math.min(Number(info.retry_after ?? 1) * 1000, 15_000) + 100);
-      continue;
+    if (res.status === 429) {
+      // A normal, short rate limit comes as JSON with retry_after: wait it out and try again.
+      // Anything else (Cloudflare blocking the address, or a long global limit) gives up straight
+      // away, so players hear "Discord is busy" instead of waiting on retries that can't work.
+      const info = await res.json().catch(() => null);
+      const wait = Number(info?.retry_after);
+      if (attempt < 3 && wait >= 0 && wait <= 10) {
+        await sleep(wait * 1000 + 100);
+        continue;
+      }
+      throw new DiscordError(429, { message: BUSY });
     }
     const text = await res.text();
     let data = null;
@@ -355,6 +368,7 @@ export async function deleteStaleChannels(activeIds, maxAgeMs) {
 
 // Turns Discord error codes into something a player can act on.
 export function describeError(err) {
+  if (err?.busy) return 'Discord is busy right now. Press Retry in a few minutes.';
   switch (err?.code) {
     case 30001:
       return 'You’re in the maximum number of Discord servers. Leave one, then press Retry.';

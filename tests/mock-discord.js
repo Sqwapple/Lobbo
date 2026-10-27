@@ -34,6 +34,8 @@ export async function startMockDiscord() {
     failChannels: null,
     webhooks: [], // what was posted to the reports webhook
     failWebhook: null,
+    blocked: false, // Cloudflare turning this server's IP address away (a plain-text 429)
+    tokenRateLimits: 0, // how many short, normal rate limits the token endpoint gives before answering
     ownerId: USERS.alice.id, // whoever owns the Discord app
     appId: CLIENT_ID,
     clientSecret: CLIENT_SECRET,
@@ -72,7 +74,17 @@ export async function startMockDiscord() {
       return res.end();
     }
 
+    // Everything below is the server talking to Discord, which a blocked address can't do.
+    if (state.blocked) {
+      res.writeHead(429, { 'Content-Type': 'text/plain' });
+      return res.end('error code: 1015');
+    }
+
     if (req.method === 'POST' && route === '/oauth2/token') {
+      if (state.tokenRateLimits > 0) {
+        state.tokenRateLimits -= 1;
+        return send(429, { message: 'You are being rate limited.', retry_after: 0.05, global: false });
+      }
       const form = new URLSearchParams(raw);
       if (form.get('client_id') !== state.appId || form.get('client_secret') !== state.clientSecret) return send(401, { error: 'invalid_client' });
       if (form.get('grant_type') === 'client_credentials') return send(200, { access_token: 'owner-token', expires_in: 604800, scope: 'identify', token_type: 'Bearer' });
