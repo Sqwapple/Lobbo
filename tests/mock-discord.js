@@ -37,6 +37,7 @@ export async function startMockDiscord() {
     holdWebhooks: null, // a promise: webhook posts wait for it, like a very slow Discord
     blocked: false, // Cloudflare turning this server's IP address away (a plain-text 429)
     tokenRateLimits: 0, // how many short, normal rate limits the token endpoint gives before answering
+    joinRateLimits: 0, // the same for adding a player to the server
     ownerId: USERS.alice.id, // whoever owns the Discord app
     appId: CLIENT_ID,
     clientSecret: CLIENT_SECRET,
@@ -135,6 +136,11 @@ export async function startMockDiscord() {
     }
 
     if (req.method === 'PUT' && (m = route.match(/^\/guilds\/(\d+)\/members\/(\d+)$/))) {
+      if (state.joinRateLimits > 0) {
+        state.joinRateLimits -= 1;
+        res.writeHead(429, { 'Content-Type': 'application/json', 'X-RateLimit-Limit': '5' });
+        return res.end(JSON.stringify({ message: 'You are being rate limited.', retry_after: 0.05, global: false }));
+      }
       const failure = state.failJoin.get(m[2]);
       if (failure) return send(failure.status, failure.body);
       if (!state.tokens.has(json?.access_token)) return send(403, { message: 'Invalid OAuth2 access token', code: 50025 });

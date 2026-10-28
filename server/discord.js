@@ -54,6 +54,10 @@ export class DiscordError extends Error {
 // other apps, and Discord blocks the whole address for a while when one of them floods it.
 const BUSY = 'Discord is turning this server away for now (too many requests from its IP address). It usually clears up within an hour.';
 
+// "/channels/1234…/permissions/5678…" becomes "/channels/:id/permissions/:id", so logs say which
+// kind of call it was without anyone's Discord ID.
+const routeName = (route) => route.replace(/\d{15,}/g, ':id');
+
 async function request(method, route, { body, form, auth = 'bot', token, reason } = {}) {
   const headers = { 'User-Agent': `DiscordBot (${config.publicUrl}, 0.1.0)` };
   if (auth === 'bot') headers.Authorization = `Bot ${settings.botToken}`;
@@ -83,6 +87,10 @@ async function request(method, route, { body, form, auth = 'bot', token, reason 
       const info = await res.json().catch(() => null);
       const wait = Number(info?.retry_after);
       if (attempt < 3 && wait >= 0 && wait <= 10) {
+        // A warning, so it shows in the admin panel. Discord counts these towards the limit that
+        // gets a server blocked, so lots of them are an early sign of trouble.
+        const limit = res.headers.get('x-ratelimit-limit');
+        console.warn(`[discord] Rate limited on ${method} ${routeName(route)}${limit ? ` (limit ${limit})` : ''}: waiting ${Math.round(wait * 1000)}ms, then trying again.`);
         await sleep(wait * 1000 + 100);
         continue;
       }
