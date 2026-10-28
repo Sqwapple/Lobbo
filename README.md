@@ -108,6 +108,8 @@ Other hosts work too. Run `npm start` with `NODE_ENV=production`, `PUBLIC_URL`, 
 
 Data lives in memory and is saved to `DATA_DIR/db.json`. That's fine for one server process and thousands of players. If you outgrow it, `server/store.js` is the only file that needs to change (Postgres is the natural next step).
 
+So the saved data doesn't grow forever, guests nobody has seen for 30 days are deleted, along with their sign-ins. By then a guest's sign-in has run out, so nobody could get back into the account anyway. Players with Discord linked, banned players, and anyone in an open group (as a member, with a join request or with an invite) are kept. Group chats, reports and the admin log keep what a deleted guest left behind and show **Unknown player** in place of their name.
+
 ## Supporters (Ko-fi)
 
 Lobbo can pay for its own hosting with an optional Supporter tier. Supporters get:

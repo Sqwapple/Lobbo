@@ -121,6 +121,7 @@ export function createAdmin({ store, hub, auth, groups }) {
         resolvedBy: r.resolvedBy ? nameOf(r.resolvedBy) : null,
         reporter: view(db.users[r.by]),
         target: view(db.users[r.userId]),
+        targetGone: Boolean(r.userId && !db.users[r.userId]), // a guest deleted after a long time away
         group: r.groupId
           ? { id: r.groupId, game: r.evidence?.game, activity: r.evidence?.activity, active: Boolean(db.groups[r.groupId] && !db.groups[r.groupId].closedAt) }
           : null,
