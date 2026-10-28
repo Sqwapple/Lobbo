@@ -25,6 +25,7 @@ const INVITE_TTL = 2 * HOUR;
 const CHAT_HISTORY = 200;
 const RECENT_LIMIT = 30;
 const SEARCH_LIMIT = 20;
+const MAX_STREAMS_PER_ADDRESS = 20;
 
 const PLATFORM_KEYS = keys(PLATFORMS);
 const REGION_KEYS = keys(REGIONS);
@@ -242,7 +243,12 @@ export function createGroups({ store, hub, auth }) {
   }
 
   function connect(ctx) {
-    const client = hub.connect(ctx.req, ctx.res, ctx.user?.id || null);
+    // Plenty for a few people sharing a connection, each with several tabs open, but it stops one
+    // address holding thousands of connections open to run the server out of memory.
+    if (config.rateLimits && hub.connectionsFrom(ctx.ip) >= MAX_STREAMS_PER_ADDRESS) {
+      throw new HttpError(429, 'Too many Lobbo tabs are open on this connection. Close a few, then reload.');
+    }
+    const client = hub.connect(ctx.req, ctx.res, ctx.user?.id || null, ctx.ip);
     hub.send(client, 'snapshot', {
       groups: Object.values(groups).filter((g) => !g.closedAt).map(publicGroup),
       details: ctx.user ? groupsFor(ctx.user.id).map((g) => detailFor(g, ctx.user.id)) : [],
@@ -468,7 +474,7 @@ export function createGroups({ store, hub, auth }) {
 
   function cancelInvite(g, host, userId) {
     assertHost(g, host);
-    if (!g.invites?.[userId]) return;
+    if (!Object.hasOwn(g.invites || {}, userId)) return;
     delete g.invites[userId];
     publish(g, { dropped: [userId] });
   }
@@ -701,6 +707,7 @@ export function createGroups({ store, hub, auth }) {
       else if (g.pending.some((p) => p.userId === userId)) leave(g, target);
     }
     for (const [key, session] of Object.entries(store.data.sessions)) if (session.userId === userId) delete store.data.sessions[key];
+    hub.closeUser(userId);
     store.save();
   }
 
@@ -988,6 +995,8 @@ export function createGroups({ store, hub, auth }) {
     quickMatch,
     retryDiscord: (g, user) => {
       if (!g.memberIds.includes(user.id)) throw new HttpError(403, 'Join the group first.');
+      // Each retry calls Discord, and too many calls slow the bot down for every party.
+      rateLimit(`discord-retry:${user.id}`, 5, MINUTE, 'Give Discord a minute before trying again.');
       return party.retry(g, user);
     },
     boost,

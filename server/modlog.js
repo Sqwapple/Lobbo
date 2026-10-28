@@ -25,7 +25,10 @@ function playerLine(user) {
 
 const groupLine = (group) => link(`${group.gameName}: ${group.activity}`, `/g/${group.id}`);
 
+const MAX_WAITING = 30;
+
 let queue = Promise.resolve();
+let waiting = 0; // posts queued or on their way
 let last = null; // how the latest post went, for the admin panel
 
 async function deliver(payload) {
@@ -57,6 +60,14 @@ async function deliver(payload) {
 // Resolves true when the post went through. Failures are logged, never thrown.
 function send(embed) {
   if (!config.reportsWebhook) return Promise.resolve(false);
+  // If Discord is slow or a flood of reports comes in, the queue stops growing here. Skipped
+  // posts are only missing from the channel: reports and actions are still in the admin panel.
+  if (waiting >= MAX_WAITING) {
+    if (last?.skipped !== true) console.warn('[reports] Too many posts waiting for the reports channel, so new ones are being skipped. Everything is still in the admin panel.');
+    last = { ok: false, at: Date.now(), skipped: true, error: 'Too many posts were waiting, so some were skipped. They’re all in the admin panel.' };
+    return Promise.resolve(false);
+  }
+  waiting += 1;
   const payload = {
     username: `${config.appName} reports`,
     allowed_mentions: { parse: [] }, // never ping anyone, whatever players typed
@@ -73,7 +84,9 @@ function send(embed) {
       console.warn(`[reports] Couldn't post to the reports channel: ${err.message}`);
       return false;
     },
-  );
+  ).finally(() => {
+    waiting -= 1;
+  });
   queue = run;
   return run;
 }

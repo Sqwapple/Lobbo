@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config, ROOT, bareHost } from './config.js';
 import { createRouter, createStatic, HttpError, parseCookies, readJson, sendJson, clientIp, escapeHtml } from './lib/http.js';
+import { rateLimit } from './lib/ratelimit.js';
 import { createStore } from './store.js';
 import { createTurso } from './turso.js';
 import { createHub } from './realtime.js';
@@ -31,6 +32,9 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Frame-Options': 'DENY',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  // Once a browser has been here over HTTPS, it won't use plain HTTP for the site for a year, so
+  // nobody on the same Wi-Fi can quietly downgrade the connection and read the sign-in cookie.
+  ...(config.publicUrl.startsWith('https://') ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
 };
 
 // The Discord app's owner runs the site, so they're an admin without any extra setup.
@@ -142,7 +146,7 @@ export async function startServer() {
       path: url.pathname,
       query: url.searchParams,
       cookies: parseCookies(req.headers.cookie),
-      ip: clientIp(req, config.trustProxy),
+      ip: clientIp(req, { trustProxy: config.trustProxy, cloudflare: config.behindCloudflare }),
       params: {},
       body: {},
       user: null,
@@ -169,6 +173,9 @@ export async function startServer() {
         ctx.params = match.params;
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           checkOrigin(ctx);
+          // A backstop for every action: nobody clicks this fast, and most actions send an update to
+          // everyone online, so a script hammering one could slow the site down for all.
+          rateLimit(`actions:${ctx.user?.id || ctx.ip}`, 120, 60_000);
           ctx.body = await readJson(req);
         }
         const result = await match.handler(ctx);

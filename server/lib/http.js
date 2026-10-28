@@ -1,6 +1,7 @@
 // Small HTTP helpers: a router, JSON bodies, cookies and static files.
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import net from 'node:net';
 import path from 'node:path';
 
 export class HttpError extends Error {
@@ -112,12 +113,27 @@ export function setCookie(res, name, value, { maxAge, secure = false, httpOnly =
   res.setHeader('Set-Cookie', [...list, parts.join('; ')]);
 }
 
-export function clientIp(req, trustProxy) {
-  if (trustProxy) {
-    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    if (forwarded) return forwarded;
-  }
-  return req.socket.remoteAddress || 'unknown';
+// The visitor's address, for rate limits. Visitors can send these headers themselves, so only what
+// our own proxies wrote counts: Cloudflare's CF-Connecting-IP (Cloudflare replaces whatever the
+// visitor sent), or else the last X-Forwarded-For entry, the one the proxy in front of us added.
+// The entries before it are whatever the visitor claimed.
+export function clientIp(req, { trustProxy = false, cloudflare = false } = {}) {
+  let ip = cloudflare ? String(req.headers['cf-connecting-ip'] || '').trim() : '';
+  if (!net.isIP(ip) && trustProxy) ip = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
+  if (!net.isIP(ip)) ip = req.socket.remoteAddress || '';
+  return net.isIP(ip) ? addressGroup(ip) : 'unknown';
+}
+
+// IPv6 visitors usually get a whole /64 block of addresses to pick from, so they're counted by block.
+function addressGroup(ip) {
+  if (net.isIPv4(ip)) return ip;
+  const mapped = ip.match(/^::ffff:([\d.]+)$/i);
+  if (mapped && net.isIPv4(mapped[1])) return mapped[1];
+  const [head, tail] = ip.split('%')[0].split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const parts = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  return `${parts.slice(0, 4).map((part) => parseInt(part, 16).toString(16)).join(':')}::/64`;
 }
 
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

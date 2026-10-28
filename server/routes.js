@@ -110,7 +110,10 @@ export function registerRoutes(router, { store, auth, groups, moderation }) {
   });
 
   router.post('/api/reports', (ctx) => {
-    groups.report(signedIn(ctx), ctx.body);
+    const user = signedIn(ctx);
+    // Per address too, not just per player: guest accounts are free, and every report pings the reports channel.
+    rateLimit(`report-ip:${ctx.ip}`, 20, 3600_000, 'That’s a lot of reports from this connection. Try again later.');
+    groups.report(user, ctx.body);
     return { ok: true };
   });
 
@@ -130,7 +133,11 @@ export function registerRoutes(router, { store, auth, groups, moderation }) {
   router.post('/api/groups/:id/leave', groupAction((g, user) => groups.leave(g, user)));
   router.post('/api/groups/:id/requests/:userId/accept', groupAction((g, user, ctx) => groups.accept(g, user, ctx.params.userId)));
   router.post('/api/groups/:id/requests/:userId/decline', groupAction((g, user, ctx) => groups.decline(g, user, ctx.params.userId)));
-  router.post('/api/groups/:id/invite', groupAction((g, user, ctx) => groups.invite(g, user, ctx.body)));
+  router.post('/api/groups/:id/invite', groupAction((g, user, ctx) => {
+    // Every invite notifies someone, so a pile of guest accounts on one connection can't flood a player.
+    rateLimit(`invite-ip:${ctx.ip}`, 30, 600_000, 'You’ve sent a lot of invites. Try again in a few minutes.');
+    return groups.invite(g, user, ctx.body);
+  }));
   router.post('/api/groups/:id/invite/decline', groupAction((g, user) => groups.declineInvite(g, user)));
   router.post('/api/groups/:id/invites/:userId/cancel', groupAction((g, user, ctx) => groups.cancelInvite(g, user, ctx.params.userId)));
   router.post('/api/groups/:id/members/:userId/kick', groupAction((g, user, ctx) => groups.kick(g, user, ctx.params.userId)));

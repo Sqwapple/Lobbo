@@ -104,7 +104,7 @@ Lobbo writes at most once every 5 seconds, and only when something changed, so i
 
 With `PUBLIC_URL` set, visitors on the old `*.onrender.com` address are sent to your domain, so everyone signs in on the same address. Discord sign-in only works on the address it returns to.
 
-Other hosts work too. Run `npm start` with `NODE_ENV=production`, `PUBLIC_URL`, `TRUST_PROXY=true`, `SESSION_SECRET`, `DATA_DIR` pointing at a persistent disk, and the `DISCORD_*` values.
+Other hosts work too. Run `npm start` with `NODE_ENV=production`, `PUBLIC_URL`, `TRUST_PROXY=true`, `SESSION_SECRET`, `DATA_DIR` pointing at a persistent disk, and the `DISCORD_*` values. `TRUST_PROXY=true` takes each visitor's address (used for spam limits) from the last `X-Forwarded-For` entry, which is right for one proxy such as nginx or Caddy in front of the app. If every request comes through Cloudflare, also set `BEHIND_CLOUDFLARE=true`.
 
 Data lives in memory and is saved to `DATA_DIR/db.json`. That's fine for one server process and thousands of players. If you outgrow it, `server/store.js` is the only file that needs to change (Postgres is the natural next step).
 
