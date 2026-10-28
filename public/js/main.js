@@ -79,7 +79,7 @@ function headerHtml() {
       ${me?.admin ? html`<a class="${cx('icon-btn', path === '/admin' && 'is-active')}" href="/admin" data-fk="h-admin" aria-label="Admin panel" title="Admin panel">${icon('shield')}</a>` : ''}
       <button type="button" class="icon-btn" data-action="toggle-theme" data-fk="h-theme" aria-label="${dark ? 'Use the light theme' : 'Use the dark theme'}" title="${dark ? 'Light theme' : 'Dark theme'}">${icon(dark ? 'sun' : 'moon')}</button>
       ${state.config.supportUrl || state.config.supporterPerks
-        ? html`<button type="button" class="${cx('icon-btn', 'support-btn', me?.supporter && 'is-supporter')}" data-action="open-support" data-fk="h-support" aria-label="Support ${appName()}" title="Support ${appName()}">${icon('heart')}</button>`
+        ? html`<button type="button" class="${cx('btn', 'btn-sm', 'support-btn', me?.supporter && 'is-supporter')}" data-action="open-support" data-fk="h-support" aria-label="Support ${appName()}" title="Support ${appName()}">${icon('heart')}<span class="support-label">${me?.supporter ? 'Supporter' : 'Support'}</span></button>`
         : ''}
       ${me
         ? html`<button type="button" class="icon-btn squads-btn" data-action="toggle-squads" data-fk="h-squads" aria-label="Your groups" aria-expanded="false" aria-controls="squads-pop">

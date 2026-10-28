@@ -1,10 +1,12 @@
-// The live board: the welcome (or board header), "your groups", the game shelf, filters and group cards.
+// The live board: the welcome (or board header), "your groups", the game shelf, filters and group cards,
+// with a column beside it: groups picked for the player, recent group members online, and supporting Lobbo.
 import { html, cx } from '../html.js';
 import { icon } from '../icons.js';
+import { api } from '../api.js';
 import { state, on } from '../store.js';
 import { registerActions } from '../actions.js';
 import { isNow } from '../format.js';
-import { patch, setTitle, groupCard, gameTile, gameColor, options, isBoosted } from '../ui.js';
+import { patch, setTitle, groupCard, gameTile, gameColor, options, isBoosted, playerRow, inviteButton, appName } from '../ui.js';
 
 const STORAGE_KEY = 'lobbo.filters';
 const defaults = () => ({
@@ -228,6 +230,55 @@ function shelfHtml() {
   })}`;
 }
 
+// ---- The column beside the board ----------------------------------------------------------
+
+const pickHtml = ({ group: g, reason }) =>
+  html`<a class="mine side-pick" href="/g/${g.id}" data-fk="side-pick-${g.id}" style="--game:${gameColor(g.game.id)}">
+    ${gameTile(g.game.id, g.game.name, 'sm')}
+    <span class="mine-text"><strong>${g.activity}</strong><span>${g.game.name}</span><small class="side-pick-why">${reason}</small></span>
+    <span class="mine-count">${g.members.length}/${g.size}</span>
+  </a>`;
+
+// "Ko-fi" when the support link goes there, so the button says where it leads.
+const supportSite = () => (/ko-fi\.com/i.test(state.config.supportUrl || '') ? 'Ko-fi' : '');
+
+// `side` holds what's been fetched: picks and recent group members (null while loading).
+function sideHtml(side) {
+  const me = state.me;
+  const cards = [];
+  if (me) {
+    cards.push(html`<section class="panel side-card">
+      <h2 class="section-title">${icon('target')}For you</h2>
+      ${side.picks === null
+        ? html`<div class="loading-block"><span class="spinner"></span></div>`
+        : side.picks.length
+          ? html`<div class="side-picks">${side.picks.map(pickHtml)}</div>`
+          : html`<p class="muted">Nothing right now. Groups for games you’ve played, and from people you’ve played with, show up here.</p>`}
+    </section>`);
+    const online = (side.recent || []).filter((r) => r.player.online).slice(0, 5);
+    if (online.length) {
+      cards.push(html`<section class="panel side-card">
+        <h2 class="section-title">${icon('users')}Online now</h2>
+        <ul class="plist">${online.map((r) => playerRow(r.player, { detail: `Played ${r.game.name} together`, action: inviteButton(r.player) }))}</ul>
+      </section>`);
+    }
+  } else {
+    cards.push(html`<section class="panel side-card">
+      <h2 class="section-title">${icon('target')}Groups picked for you</h2>
+      <p class="muted">Sign in and ${appName()} suggests groups from the games you play and the people you’ve played with.</p>
+      <button type="button" class="btn btn-block" data-action="sign-in">Sign in</button>
+    </section>`);
+  }
+  if (state.config.supportUrl && !me?.supporter) {
+    cards.push(html`<section class="panel side-card">
+      <h2 class="section-title">${icon('heart')}Support ${appName()}</h2>
+      <p class="muted">${appName()} is free and has no ads. If it’s helped you find a squad, you can chip in${supportSite() ? ` on ${supportSite()}` : ''}${state.config.supporterPerks ? ' and get supporter perks' : ''}.</p>
+      <button type="button" class="btn btn-support btn-block" data-action="open-support">${icon('heart')}Become a supporter</button>
+    </section>`);
+  }
+  return html`${cards}`;
+}
+
 export function browseView(main, _params, query) {
   const preset = query.get('game');
   if (preset && state.games.has(preset)) filters.game = preset;
@@ -238,19 +289,22 @@ export function browseView(main, _params, query) {
     <div id="intro">${introHtml()}</div>
     ${state.config.demo ? html`<p class="demo-note">${icon('info')}Demo mode: the players and groups here are samples. Hosts accept requests automatically.</p>` : ''}
     <section class="my-groups" id="my-groups"></section>
-    <section class="board" aria-label="Groups">
-      <div class="shelf" id="game-strip" role="toolbar" aria-label="Games"></div>
-      <div class="board-bar">
-        <label class="search">${icon('search')}<span class="sr-only">Search groups</span><input id="board-search" type="search" placeholder="Search groups, games or hosts" autocomplete="off"></label>
-        <select id="board-platform" aria-label="Platform"></select>
-        <select id="board-region" aria-label="Region"></select>
-        <button type="button" class="btn filters-btn" data-action="toggle-filters" aria-controls="filters" aria-expanded="false" id="filters-toggle">${icon('filter')}More filters<span class="badge badge-hot" id="filter-count" hidden></span></button>
-        <select id="board-sort" aria-label="Sort by">${options([['best', 'Best match'], ['soon', 'Starting soon'], ['new', 'Newest'], ['full', 'Almost full']], filters.sort)}</select>
-      </div>
-      <div class="filters" id="filters" role="group" aria-label="More filters"></div>
-      <p class="result-count" id="result-count" aria-live="polite"></p>
-      <div class="grid" id="board-grid"></div>
-    </section>`);
+    <div class="board-layout">
+      <section class="board" aria-label="Groups">
+        <div class="shelf" id="game-strip" role="toolbar" aria-label="Games"></div>
+        <div class="board-bar">
+          <label class="search">${icon('search')}<span class="sr-only">Search groups</span><input id="board-search" type="search" placeholder="Search groups, games or hosts" autocomplete="off"></label>
+          <select id="board-platform" aria-label="Platform"></select>
+          <select id="board-region" aria-label="Region"></select>
+          <button type="button" class="btn filters-btn" data-action="toggle-filters" aria-controls="filters" aria-expanded="false" id="filters-toggle">${icon('filter')}More filters<span class="badge badge-hot" id="filter-count" hidden></span></button>
+          <select id="board-sort" aria-label="Sort by">${options([['best', 'Best match'], ['soon', 'Starting soon'], ['new', 'Newest'], ['full', 'Almost full']], filters.sort)}</select>
+        </div>
+        <div class="filters" id="filters" role="group" aria-label="More filters"></div>
+        <p class="result-count" id="result-count" aria-live="polite"></p>
+        <div class="grid" id="board-grid"></div>
+      </section>
+      <aside class="side" id="board-side" aria-label="For you"></aside>
+    </div>`);
 
   const el = (id) => main.querySelector(`#${id}`);
   const search = el('board-search');
@@ -287,6 +341,42 @@ export function browseView(main, _params, query) {
     const sub = el('board-sub');
     if (sub) sub.textContent = sublineText();
   }
+
+  // The column beside the board. Picks follow the board a few seconds behind (so a burst of updates
+  // is one request), and who's online is checked every minute.
+  const side = { picks: null, recent: null };
+  let sideUser = state.me?.id || null;
+  let alive = true;
+  let picksTimer = 0;
+  const renderSide = () => patch(el('board-side'), sideHtml(side));
+  async function loadSide(keys = ['picks', 'recent']) {
+    if (!state.me) return;
+    await Promise.all(keys.map(async (key) => {
+      try {
+        const data = await api(key === 'picks' ? '/me/recommended' : '/me/recent');
+        side[key] = key === 'picks' ? data.picks : data.players;
+      } catch {
+        side[key] ??= [];
+      }
+    }));
+    if (alive) renderSide();
+  }
+  const refreshPicks = () => {
+    clearTimeout(picksTimer);
+    picksTimer = setTimeout(() => loadSide(['picks']), 3000);
+  };
+  const onlineTimer = setInterval(() => loadSide(['recent']), 60_000);
+  // Signing in or out starts the column over; any other change to the player just redraws it.
+  const onMe = () => {
+    const id = state.me?.id || null;
+    if (id !== sideUser) {
+      sideUser = id;
+      side.picks = null;
+      side.recent = null;
+      loadSide();
+    }
+    renderSide();
+  };
 
   let frame = 0;
   const schedule = () => {
@@ -334,16 +424,24 @@ export function browseView(main, _params, query) {
 
   renderFilters();
   renderBoard();
+  renderSide();
+  loadSide();
   const offs = [
     on('groups', schedule),
+    on('groups', refreshPicks),
     on('details', schedule),
     on('me', schedule),
+    on('me', onMe),
     on('snapshot', schedule),
+    on('snapshot', refreshPicks),
     on('stats', renderStats),
   ];
   return () => {
     offs.forEach((off) => off());
     cancelAnimationFrame(frame);
+    clearTimeout(picksTimer);
+    clearInterval(onlineTimer);
+    alive = false;
     active = null;
   };
 }

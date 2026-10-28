@@ -40,6 +40,7 @@
   --lift: 3px 3px 0 var(--drop);
   --lift-lg: 5px 5px 0 var(--drop);
   --header-h: 64px;
+  --page-max: 1240px; /* wider on big screens, see Responsive */
   --font: "Archivo Black", Segoe UI Variable Text, Segoe UI, system-ui, -apple-system, BlinkMacSystemFont, Roboto, Helvetica Neue, Arial, sans-serif;
   --font-display: "Archivo Black", Bahnschrift, DIN Alternate, DIN Condensed, Roboto Condensed, Arial Narrow, Segoe UI, system-ui, sans-serif;
   /* White lettering with a near-black outline, for text on game colours. */
@@ -172,7 +173,7 @@ dl, dd { margin: 0; }
 /* ---- Header ---------------------------------------------------------------- */
 
 .header { position: sticky; top: 0; z-index: 30; border-bottom: 2px solid var(--edge); background: var(--surface); }
-.header-inner { display: flex; align-items: center; gap: 22px; max-width: 1240px; height: var(--header-h); margin: 0 auto; padding: 0 24px; }
+.header-inner { display: flex; align-items: center; gap: 22px; max-width: var(--page-max); height: var(--header-h); margin: 0 auto; padding: 0 24px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font: 700 26px/1 var(--font-display); letter-spacing: -0.01em; }
 .brand-mark { width: 34px; height: 34px; }
 .nav { display: flex; gap: 6px; }
@@ -191,7 +192,7 @@ dl, dd { margin: 0; }
 .squads-pop {
   position: fixed;
   top: calc(var(--header-h) + 8px);
-  right: max(16px, calc((100vw - 1240px) / 2 + 24px));
+  right: max(16px, calc((100vw - var(--page-max)) / 2 + 24px));
   z-index: 40;
   width: min(370px, calc(100vw - 32px));
   max-height: calc(100vh - var(--header-h) - 32px);
@@ -210,7 +211,7 @@ dl, dd { margin: 0; }
 .squad-text { display: grid; flex: 1; min-width: 0; }
 .squad-text strong, .squad-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .squad-text small { color: var(--muted); }
-.main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 80px; outline: none; }
+.main { max-width: var(--page-max); margin: 0 auto; padding: 28px 24px 80px; outline: none; }
 .offline-bar { display: none; position: fixed; top: 0; left: 50%; z-index: 60; padding: 6px 14px; transform: translateX(-50%); border: 2px solid var(--outline); border-top: 0; border-radius: 0 0 10px 10px; background: var(--sun); color: #11142b; font-size: 13px; font-weight: 700; }
 .is-offline .offline-bar { display: block; }
 
@@ -272,9 +273,10 @@ dl, dd { margin: 0; }
 .icon-btn:hover { background: var(--surface-2); }
 .icon-btn:disabled { cursor: not-allowed; opacity: 0.45; }
 .icon-btn-danger:hover { border-color: var(--danger); color: var(--danger); }
-.icon-btn.support-btn { color: var(--pink); }
-.icon-btn.support-btn .icon { fill: none; }
-.icon-btn.support-btn.is-supporter .icon { fill: currentColor; }
+/* Support: a pink heart, filled in for supporters. On phones it's just the heart. */
+.support-btn { height: 38px; }
+.support-btn .icon { color: var(--pink); fill: none; }
+.support-btn.is-supporter .icon { fill: currentColor; }
 .link-btn { padding: 0; border: 0; background: none; color: var(--link); font-size: 13px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
 .link-btn:hover { color: var(--text); }
 
@@ -433,7 +435,7 @@ select option { background: var(--surface); color: var(--text); }
 .gchip .count { min-width: 24px; padding: 3px 7px 2px; border: 2px solid transparent; border-radius: 999px; background: var(--surface-3); color: var(--text); font: 700 12px/1.1 var(--font-display); text-align: center; }
 .gchip.is-on .count { border-color: var(--outline); background: var(--go); color: var(--go-ink); }
 .board-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.board-bar .search { flex: 1 1 280px; }
+.board-bar .search { flex: 1 1 200px; }
 .board-bar select { width: auto; min-width: 150px; }
 .filters-btn.is-open { --btn-bg: var(--text); --btn-text: var(--bg); --btn-edge: var(--text); }
 .filters { display: none; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px 24px; padding: 18px 20px; border: 2px solid var(--edge); border-radius: var(--radius); background: var(--surface); }
@@ -448,6 +450,17 @@ select option { background: var(--surface); color: var(--text); }
 .filters-foot .switches { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .result-count { min-height: 20px; margin: 2px 0 -2px; color: var(--muted); font: 700 13px/1.4 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 20px; }
+
+/* Beside the board: groups picked for the player, recent group members online, and supporting Lobbo.
+   It drops below the board on narrower screens. */
+.board-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 28px; }
+.side { display: grid; gap: 16px; }
+.side-card { display: grid; gap: 12px; padding: 16px; }
+.side-card .section-title { margin: 0; }
+.side-card > .muted { font-size: 14px; }
+.side-picks { display: grid; gap: 10px; }
+.side-pick { min-width: 0; max-width: none; }
+.side-pick-why { display: -webkit-box; overflow: hidden; color: var(--text-2); font-size: 12.5px; font-weight: 700; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 /* ---- Group cards: a colour band for the game, then the details, then a torn-off stub ---- */
 
@@ -811,15 +824,26 @@ select option { background: var(--surface); color: var(--text); }
 
 /* ---- Footer ---------------------------------------------------------------------- */
 
-.footer { max-width: 1240px; margin: 0 auto; padding: 0 24px 40px; color: var(--muted); font-size: 12.5px; }
+.footer { max-width: var(--page-max); margin: 0 auto; padding: 0 24px 40px; color: var(--muted); font-size: 12.5px; }
 .footer p { padding-top: 16px; border-top: 2px solid var(--hair); }
 
 /* ---- Responsive ------------------------------------------------------------------- */
 
 .show-narrow { display: none; }
 
+/* Big screens get a wider page, so the board and the column beside it fill more of the space. */
+@media (min-width: 1600px) {
+  :root { --page-max: 1480px; }
+}
+
+@media (max-width: 1200px) {
+  .board-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 1100px) {
   .gpage-body, .create-layout { grid-template-columns: minmax(0, 1fr); }
+  .support-btn { width: 38px; padding: 0; }
+  .support-label { display: none; }
   .chat { position: static; height: 70vh; min-height: 420px; }
   .create-preview { position: static; }
 }

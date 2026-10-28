@@ -866,6 +866,46 @@ export function createGroups({ store, hub, auth }) {
     publish(g);
   }
 
+  // ---- For you -------------------------------------------------------------------
+
+  // Open groups worth a look, picked from who the player has played with, the games they've played,
+  // how well-commended the host is, and their profile. Groups they're in or can't join are left out.
+  function recommendFor(user, limit = 4) {
+    const recent = user.recent || [];
+    // Sessions per game: one party with three people is still one session.
+    const sessions = new Map();
+    for (const entry of recent) sessions.set(entry.gameId, (sessions.get(entry.gameId) || new Set()).add(entry.groupId));
+    const playedWith = new Set(recent.map((entry) => entry.id));
+    const picks = [];
+    for (const g of Object.values(groups)) {
+      if (roleOf(g, user.id) !== 'none' || joinProblem(g, user)) continue;
+      const host = users[g.hostId];
+      const friends = g.memberIds.filter((id) => playedWith.has(id)).map((id) => users[id]).filter(Boolean);
+      const played = sessions.get(g.gameId)?.size || 0;
+      const rep = host ? auth.publicUser(host).rep : 0;
+      const platformFits = !g.platforms.length || g.platforms.some((p) => user.platforms?.includes(p));
+      const languageFits = g.language === 'any' || user.languages?.includes(g.language);
+      const regionFits = g.region === 'any' || g.region === user.region;
+      const soon = !g.startAt || g.startAt - Date.now() < 30 * MINUTE;
+      const score =
+        friends.length * 3 + (host && friends.includes(host) ? 2 : 0) + Math.min(played, 3) + Math.min(rep, 10) / 5 +
+        (platformFits ? 1 : -3) + (languageFits ? 1 : -4) + (regionFits ? 0.5 : 0) + g.memberIds.length / g.size + (soon ? 0.5 : 0);
+      if (score <= 0) continue;
+      let reason;
+      if (host && friends.includes(host)) reason = `You’ve played with the host, ${host.gamertag}`;
+      else if (friends.length) reason = `You’ve played with ${friends[0].gamertag}${friends.length > 1 ? ` and ${friends.length - 1} more` : ''}`;
+      else if (played) reason = played > 1 ? `You’ve played ${g.gameName} ${played} times` : `You’ve played ${g.gameName} before`;
+      else if (rep >= 5) reason = `Host has ${rep} commends`;
+      else if (g.platforms.length && platformFits) reason = regionFits && g.region !== 'any' ? 'Fits your platform and region' : 'Fits your platform';
+      else reason = soon ? 'Playing now' : 'Has open seats';
+      picks.push({ g, score, reason });
+    }
+    return picks
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map(({ g, reason }) => ({ group: publicGroup(g), reason }));
+  }
+
   // ---- Quick Match -------------------------------------------------------------
 
   // Drops the player into the best open group for a game, or starts one others can join.
@@ -1020,6 +1060,7 @@ export function createGroups({ store, hub, auth }) {
     recentFor,
     searchPlayers,
     quickMatch,
+    recommendFor,
     retryDiscord: (g, user) => {
       if (!g.memberIds.includes(user.id)) throw new HttpError(403, 'Join the group first.');
       // Each retry calls Discord, and too many calls slow the bot down for every party.

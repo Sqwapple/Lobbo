@@ -90,6 +90,9 @@ export function registerRoutes(router, { store, auth, groups, moderation }) {
   // "Recently played with": everyone the player was in a launched party with.
   router.get('/api/me/recent', (ctx) => ({ players: groups.recentFor(signedIn(ctx)) }));
 
+  // "For you" beside the board: open groups picked for the player, each with why.
+  router.get('/api/me/recommended', (ctx) => ({ picks: groups.recommendFor(signedIn(ctx)) }));
+
   router.get('/api/players', (ctx) => {
     rateLimit(`search:${ctx.ip}`, 90, 60_000, 'Slow down a little, you’re searching very fast.');
     return { players: groups.searchPlayers(ctx.user, ctx.query.get('q') || '') };
