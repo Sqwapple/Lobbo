@@ -28,6 +28,7 @@ const dataDir = path.resolve(ROOT, env('DATA_DIR', 'data'));
 const publicUrl = env('PUBLIC_URL', env('RENDER_EXTERNAL_URL', `http://localhost:${port}`)).replace(/\/+$/, '');
 const supportUrl = env('SUPPORT_URL');
 const reportsWebhook = env('DISCORD_REPORTS_WEBHOOK');
+const tursoUrl = env('TURSO_DATABASE_URL');
 // With PUBLIC_URL set (a custom domain, say), production sends visitors on any other address there.
 // "www." doesn't count: hosts redirect between a domain and its www version themselves, and
 // redirecting again would bounce people back and forth.
@@ -61,6 +62,8 @@ export const config = {
   adminDiscordIds: env('ADMIN_DISCORD_IDS').split(',').map((id) => id.trim()).filter(Boolean),
   // A Discord channel webhook that receives every report and moderation action.
   reportsWebhook: /^https?:\/\//i.test(reportsWebhook) ? reportsWebhook : '',
+  // A Turso database that keeps a copy of everything, for hosts that wipe their disk on restart.
+  turso: /^(libsql|https?):\/\//i.test(tursoUrl) && env('TURSO_AUTH_TOKEN') ? { url: tursoUrl, token: env('TURSO_AUTH_TOKEN') } : null,
   discord: {
     clientId: env('DISCORD_CLIENT_ID'),
     clientSecret: env('DISCORD_CLIENT_SECRET'),

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { config, ROOT, bareHost } from './config.js';
 import { createRouter, createStatic, HttpError, parseCookies, readJson, sendJson, clientIp, escapeHtml } from './lib/http.js';
 import { createStore } from './store.js';
+import { createTurso } from './turso.js';
 import { createHub } from './realtime.js';
 import { createAuth } from './auth.js';
 import { createGroups } from './groups.js';
@@ -49,7 +50,7 @@ function loadDiscordOwners(attempt = 1) {
 
 export async function startServer() {
   captureConsole(); // so the admin panel can show recent warnings and errors
-  const store = createStore(config.dataDir);
+  const store = await createStore(config.dataDir, { remote: config.turso ? createTurso(config.turso) : null });
   const hub = createHub();
   const auth = createAuth(store);
   const groups = createGroups({ store, hub, auth });
@@ -224,7 +225,7 @@ export async function startServer() {
     async close() {
       groups.stop();
       hub.closeAll();
-      store.flush();
+      await store.close();
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
     },

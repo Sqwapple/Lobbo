@@ -25,6 +25,8 @@ export async function startApp(env = {}, { dataDir = fs.mkdtempSync(path.join(os
     ADMIN_DISCORD_IDS: '',
     SUPPORT_URL: '',
     TRUST_PROXY: '',
+    TURSO_DATABASE_URL: '',
+    TURSO_AUTH_TOKEN: '',
     ...env,
   });
   // config.js reads the environment once per process, so later starts in the same

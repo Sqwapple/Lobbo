@@ -3,6 +3,7 @@
 # Set these yourself in the service's Environment tab when you need them:
 #   PUBLIC_URL               your custom domain, e.g. https://lobbo.online
 #   DISCORD_REPORTS_WEBHOOK  a Discord channel webhook for reports (keep it secret)
+#   TURSO_DATABASE_URL and TURSO_AUTH_TOKEN  a free Turso database, so data survives restarts
 #   ADMIN_DISCORD_IDS        extra admins, besides the Discord app's owner
 #
 # This starts on the free plan, which sleeps after 15 idle minutes and forgets
