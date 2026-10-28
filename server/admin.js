@@ -48,6 +48,7 @@ export function createAdmin({ store, hub, auth, groups }) {
             banned: Boolean(user.banned),
             bannedAt: user.bannedAt || null,
             banNote: user.banNote || '',
+            mutedUntil: user.mutedUntil > Date.now() ? user.mutedUntil : null,
             admin: auth.isAdmin(user),
             openReports: reports.get(user.id) || 0,
             groups: inGroups.get(user.id) || 0,
@@ -139,7 +140,7 @@ export function createAdmin({ store, hub, auth, groups }) {
     if (!report) throw new HttpError(404, 'That report doesn’t exist anymore.');
     const reopen = body.status === 'open';
     report.status = reopen ? 'open' : 'resolved';
-    if ('note' in body) report.note = v.text(body.note, { field: 'Note', max: 300 });
+    if ('note' in body) report.note = v.text(body.note, { field: 'Note', max: 300, moderated: false });
     report.resolvedBy = reopen ? null : admin.id;
     report.resolvedAt = reopen ? null : Date.now();
     record(admin, reopen ? 'reopen-report' : 'resolve-report', { reportId: id, userId: report.userId, note: report.note || '' });
@@ -194,7 +195,7 @@ export function createAdmin({ store, hub, auth, groups }) {
     if (target.id === admin.id) throw new HttpError(400, 'You can’t ban yourself.');
     if (auth.isAdmin(target)) throw new HttpError(403, 'Admins can’t be banned.');
     if (target.banned) return;
-    const note = v.text(body.note, { field: 'Reason', max: 200 });
+    const note = v.text(body.note, { field: 'Reason', max: 200, moderated: false });
     groups.ban(admin, userId);
     target.bannedAt = Date.now();
     target.banNote = note;

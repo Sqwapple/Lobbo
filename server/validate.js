@@ -1,10 +1,13 @@
 // Input validation. Every value from the client passes through one of these.
 import { HttpError } from './lib/http.js';
+import { blockedWord } from './automod.js';
 
 // Control characters, zero-width spaces and bidi overrides (used to spoof text).
 const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F​‌‎‏‪-‮⁠-⁤⁦-⁩﻿]/g;
 
-export function text(value, { field, max, required = false, multiline = false }) {
+// Text other players will see goes through auto-mod. Pass `moderated: false` for text that's
+// only for moderators (reports, admin notes) or never shown (searches).
+export function text(value, { field, max, required = false, multiline = false, moderated = true }) {
   if (value === undefined || value === null) value = '';
   if (typeof value !== 'string') throw new HttpError(400, `${field} must be text.`);
   let clean = value.normalize('NFC').replace(INVISIBLE, '');
@@ -14,6 +17,9 @@ export function text(value, { field, max, required = false, multiline = false })
   clean = clean.trim();
   if (required && !clean) throw new HttpError(400, `${field} is required.`);
   if ([...clean].length > max) throw new HttpError(400, `${field} must be ${max} characters or fewer.`);
+  const word = moderated && clean ? blockedWord(clean) : null;
+  // `blocked` lets the app count it against the player (see automod.js).
+  if (word) throw Object.assign(new HttpError(400, `${field} has a word that isn’t allowed here. Please change it.`), { blocked: { field, word } });
   return clean;
 }
 

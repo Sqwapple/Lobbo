@@ -5,6 +5,7 @@ import { randomId, randomToken, hashToken, createSealer } from './lib/util.js';
 import { rateLimit, withinLimit } from './lib/ratelimit.js';
 import * as v from './validate.js';
 import * as discord from './discord.js';
+import { blockedWord } from './automod.js';
 import { PLATFORMS, REGIONS, LANGUAGES, INVITE_SETTINGS, keys } from './catalog.js';
 
 const SESSION_COOKIE = 'sid';
@@ -171,7 +172,11 @@ export function createAuth(store) {
     if (!user.discord) return;
     const token = sealer.open(user.discord.token);
     if (token?.access) discord.revokeToken(token.access).catch(() => {});
-    if (!user.gamertag) user.gamertag = (user.discord.globalName || user.discord.username).slice(0, 20);
+    // Their Discord name becomes their player name, unless auto-mod would turn it away.
+    if (!user.gamertag) {
+      const name = (user.discord.globalName || user.discord.username).slice(0, 20);
+      user.gamertag = blockedWord(name) ? 'Player' : name;
+    }
     user.discord = null;
     user.supporter = false; // the perk comes from a Discord role
     store.save();

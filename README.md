@@ -131,6 +131,7 @@ Ko-fi keeps 5% of memberships, plus card fees. Three supporters at $3 a month co
 ## Moderation
 
 - Players can block each other (no shared groups, hidden messages) and report players or groups. Reports keep a copy of the relevant chat as evidence.
+- **Auto-mod.** Player names, bios, Discord usernames, group posts, join notes and chat messages are checked against `server/blocked-words.txt`. Anything containing a word on the list is turned away with a message asking the player to change it. The check sees through numbers for letters, lookalike letters, repeated letters and spaced-out letters. The file explains how to add words, how to block a word only on its own, and how to always allow an innocent word. Reports and admin notes aren't checked, so people can quote what was said. Each blocked try shows in the admin panel's recent warnings. Five within an hour mute the player for 24 hours: they can still play, but can't post or change any text. The mute is posted to the reports channel and shown on the Players tab.
 - **Reports channel.** Make a webhook for a private Discord channel (Channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL) and put the URL in `DISCORD_REPORTS_WEBHOOK`. Every report is posted there straight away, with the reported player, the group and their latest messages, and so is every moderation action. The channel keeps a record even when the free plan forgets its data. The webhook URL works like a password: anyone who has it can post in that channel, so keep it in the server's environment, never in the code.
 - **Admin panel** at `/admin`. The owner of the Discord app is an admin automatically once they sign in with Discord. Add more admins by putting their Discord user IDs in `ADMIN_DISCORD_IDS`, comma-separated (in Discord, turn on Developer Mode, then right-click a name and choose Copy User ID). The panel has five tabs:
   - **Overview:** live numbers, whether Discord sign-in, party channels and the reports channel are working, and the server's recent warnings and errors.
@@ -151,6 +152,8 @@ server/
                 recent group members and player search
   admin.js      the admin panel: overview, reports, groups, players and the audit log
   modlog.js     posts reports and moderation actions to the Discord reports channel
+  automod.js    turns away slurs in names, bios, group posts and chat, and mutes repeat tries
+  blocked-words.txt  the auto-mod's word list (edit this one to add words)
   party.js      turns a launched group into a Discord channel and keeps it in sync
   discord.js    Discord REST + OAuth client
   auth.js       sessions, guest accounts, Sign in with Discord, profiles

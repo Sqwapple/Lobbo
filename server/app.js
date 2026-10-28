@@ -10,6 +10,7 @@ import { createHub } from './realtime.js';
 import { createAuth } from './auth.js';
 import { createGroups } from './groups.js';
 import { createAdmin } from './admin.js';
+import { createAutomod } from './automod.js';
 import { registerRoutes } from './routes.js';
 import { seedDemo, clearDemoData } from './demo.js';
 import { captureConsole } from './lib/logbook.js';
@@ -59,6 +60,7 @@ export async function startServer() {
   const auth = createAuth(store);
   const groups = createGroups({ store, hub, auth });
   const moderation = createAdmin({ store, hub, auth, groups });
+  const automod = createAutomod({ store });
   const router = createRouter();
   registerRoutes(router, { store, auth, groups, moderation });
   const serveStatic = createStatic(PUBLIC_DIR);
@@ -177,6 +179,7 @@ export async function startServer() {
           // everyone online, so a script hammering one could slow the site down for all.
           rateLimit(`actions:${ctx.user?.id || ctx.ip}`, 120, 60_000);
           ctx.body = await readJson(req);
+          automod.checkMuted(ctx);
         }
         const result = await match.handler(ctx);
         if (res.headersSent) return;
@@ -194,6 +197,7 @@ export async function startServer() {
       if (/\.[a-z0-9]{1,8}$/i.test(ctx.path)) throw new HttpError(404, 'Not found.');
       renderIndex(ctx);
     } catch (err) {
+      if (err.blocked) automod.strike(ctx, err.blocked);
       const status = err instanceof HttpError ? err.status : 500;
       if (status === 500) console.error(err);
       if (res.headersSent) {

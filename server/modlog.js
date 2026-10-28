@@ -135,6 +135,14 @@ export const postGroupClosed = (admin, group) => action(admin, `**Closed the gro
 export const postResolved = (admin, report, reopened) =>
   action(admin, `**${reopened ? 'Reopened' : 'Resolved'} report** ${report.id}${report.note ? `\n> ${plain(report.note)}` : ''}`);
 
+export const postAutoMute = (user, hours) =>
+  send({
+    description: `**Auto-muted** ${playerLine(user)} for ${hours} hours, after auto-mod blocked several of their messages.`,
+    color: RED,
+    footer: { text: 'By auto-mod' },
+    timestamp: new Date().toISOString(),
+  });
+
 export const postTest = (admin) =>
   send({
     title: 'Reports channel connected',
