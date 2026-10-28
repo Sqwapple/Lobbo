@@ -132,3 +132,30 @@ test('new players get a platform guess from their browser', async () => {
   const desktop = await app.client().guest('DesktopPlayer');
   assert.deepEqual(desktop.me.platforms, ['pc']);
 });
+
+test('“For you” picks open groups from who you’ve played with and what you play, and says why', async () => {
+  const friend = await app.client().guest('ForYouFriend');
+  const me = await app.client().guest('ForYouMe');
+  const other = await app.client().guest('ForYouOther');
+  const third = await app.client().guest('ForYouThird');
+  // One Valheim session with two others still counts as playing Valheim once.
+  const past = await newGroup(friend, { gameId: 'valheim', activity: 'Boss run', size: 3 });
+  await me.ok('POST', `/api/groups/${past.id}/join`);
+  await third.ok('POST', `/api/groups/${past.id}/join`); // fills the group, which launches it
+  await friend.ok('POST', `/api/groups/${past.id}/end`);
+
+  const fromFriend = await newGroup(friend, { gameId: 'rust', activity: 'Duo' });
+  const sameGame = await newGroup(other, { gameId: 'valheim', activity: 'Exploring', size: 4 });
+  const adultOnly = await newGroup(other, { gameId: 'valheim', activity: 'Late night', size: 4, adult: true });
+
+  const { picks } = await me.ok('GET', '/api/me/recommended');
+  assert.deepEqual(picks.slice(0, 2).map((p) => [p.group.id, p.reason]), [
+    [fromFriend.id, 'You’ve played with the host, ForYouFriend'],
+    [sameGame.id, 'You’ve played Valheim before'],
+  ]);
+  assert.ok(!picks.some((p) => p.group.id === adultOnly.id), 'groups they can’t join are left out');
+
+  await me.ok('POST', `/api/groups/${fromFriend.id}/join`);
+  assert.ok(!(await me.ok('GET', '/api/me/recommended')).picks.some((p) => p.group.id === fromFriend.id), 'and so are ones they’re in');
+  assert.equal((await app.client().get('/api/me/recommended')).status, 401);
+});

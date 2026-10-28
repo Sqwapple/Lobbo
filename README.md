@@ -11,7 +11,7 @@ The site's name is a single setting, `APP_NAME`. If you change it, also rename t
 | Install | None. Any browser on PC, phone or console | App download (GamerLink) |
 | Platforms | PC, PlayStation, Xbox, Switch, mobile and cloud, with crossplay filters | Often one platform per site |
 | Board | Live: groups, seats and chat update instantly | Refresh, re-post, "bump" to stay visible |
-| Finding a group | **Find me a group** (Quick Match) joins the best open group, or starts one others land in | Scroll and hope |
+| Finding a group | **Find me a group** (Quick Match) joins the best open group, or starts one others land in. **For you**, beside the board, picks open groups from who you've played with, the games you play and well-commended hosts, and says why | Scroll and hope |
 | After you match | Private Discord channel made for the squad, or one-click Discord and player-name sharing | Swap tags in comments or DMs |
 | Playing again | **Recent group members** (like a "recently played with" list), player search, and invites that skip the approval queue | Add everyone as a friend on every platform |
 | Coordination | Group chat, ready check, scheduled sessions in everyone's own time zone, calendar export | Usually none |
