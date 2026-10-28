@@ -5,7 +5,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sleep } from './lib/util.js';
 
-const empty = () => ({ version: 1, users: {}, groups: {}, sessions: {}, reports: [], audit: [] });
+// Players, groups and sessions are looked up by IDs that arrive in requests. With no prototype,
+// an ID like "__proto__" or "constructor" finds nothing instead of one of JavaScript's built-ins.
+const table = (rows = {}) => Object.assign(Object.create(null), rows);
+const empty = () => ({ version: 1, users: table(), groups: table(), sessions: table(), reports: [], audit: [] });
+const revive = (saved) => {
+  const data = { ...empty(), ...saved };
+  for (const name of ['users', 'groups', 'sessions']) data[name] = table(data[name]);
+  return data;
+};
 const REMOTE_EVERY = 5000; // at most one database write every 5 seconds
 
 export async function createStore(dataDir, { remote = null } = {}) {
@@ -14,7 +22,7 @@ export async function createStore(dataDir, { remote = null } = {}) {
   let data = empty();
 
   try {
-    data = { ...empty(), ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+    data = revive(JSON.parse(fs.readFileSync(file, 'utf8')));
   } catch (err) {
     if (err.code !== 'ENOENT') {
       const backup = `${file}.broken-${Date.now()}`;
@@ -35,7 +43,7 @@ export async function createStore(dataDir, { remote = null } = {}) {
     for (let attempt = 1; attempt <= 4; attempt++) {
       try {
         const saved = await remote.read();
-        if (saved) data = { ...empty(), ...JSON.parse(saved) };
+        if (saved) data = revive(JSON.parse(saved));
         remoteReady = true;
         break;
       } catch (err) {

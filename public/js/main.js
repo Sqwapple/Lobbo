@@ -284,6 +284,7 @@ const AUTH_ERRORS = {
   expired: 'That sign-in link expired. Try again.',
   failed: 'Discord sign-in didn’t work. Try again.',
   busy: 'Discord is busy right now, so sign-in didn’t go through. Try again in a few minutes.',
+  limited: 'Lots of sign-in attempts came from your connection. Wait a few minutes, then try again.',
   banned: 'This account has been banned.',
 };
 

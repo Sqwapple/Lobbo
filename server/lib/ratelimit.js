@@ -10,7 +10,12 @@ setInterval(() => {
 
 // Fixed-window limiter, in memory. Fine for one server process.
 export function rateLimit(key, limit, windowMs, message = 'You’re doing that a lot. Give it a moment and try again.') {
-  if (!config.rateLimits) return;
+  if (!withinLimit(key, limit, windowMs)) throw new HttpError(429, message);
+}
+
+// The same count without the error: false once `key` has been used more than `limit` times this window.
+export function withinLimit(key, limit, windowMs) {
+  if (!config.rateLimits) return true;
   const now = Date.now();
   let bucket = buckets.get(key);
   if (!bucket || bucket.resetAt <= now) {
@@ -18,5 +23,5 @@ export function rateLimit(key, limit, windowMs, message = 'You’re doing that a
     buckets.set(key, bucket);
   }
   bucket.count += 1;
-  if (bucket.count > limit) throw new HttpError(429, message);
+  return bucket.count <= limit;
 }

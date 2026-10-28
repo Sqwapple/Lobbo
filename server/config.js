@@ -52,6 +52,9 @@ export const config = {
   secureCookies: publicUrl.startsWith('https://'),
   dataDir,
   trustProxy: bool('TRUST_PROXY', onRender),
+  // Render serves every app through Cloudflare, which tells us the visitor's address in a header
+  // visitors can't fake. Elsewhere, only turn this on if every request comes through Cloudflare.
+  behindCloudflare: bool('BEHIND_CLOUDFLARE', onRender),
   // Where people become supporters, e.g. a Ko-fi page. Only http(s) links are used.
   supportUrl: /^https?:\/\//i.test(supportUrl) ? supportUrl : '',
   allowGuests: bool('ALLOW_GUESTS', true),
