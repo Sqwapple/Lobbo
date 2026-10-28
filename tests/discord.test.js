@@ -289,9 +289,22 @@ test('when Discord turns the server away, sign-in and party channels say Discord
   assert.equal((await fetchGroup(alice, group.id)).discord.status, 'ready', 'Retry works once Discord lets the server back in');
 });
 
-test('a short, normal rate limit is waited out', async () => {
+test('a short, normal rate limit is waited out, and shows in the admin panel’s warnings', async () => {
+  const { recentLogs } = await import('../server/lib/logbook.js');
+  const warning = (start) => recentLogs().find((entry) => entry.level === 'warn' && entry.text.startsWith(start))?.text;
+
   discord.state.tokenRateLimits = 1;
   const erin = await signInWithDiscord('erin', 'PatientErin');
   assert.equal(erin.me.verified, true);
   assert.equal(discord.state.tokenRateLimits, 0);
+  assert.equal(warning('[discord] Rate limited on POST'), '[discord] Rate limited on POST /oauth2/token: waiting 50ms, then trying again.');
+
+  // Calls with Discord IDs in them are logged without the IDs.
+  const cara = await signInWithDiscord('cara', 'PatientCara');
+  discord.state.joinRateLimits = 1;
+  const group = await cara.ok('POST', '/api/groups', { gameId: 'deadlock', activity: 'Patience', size: 2 });
+  await erin.ok('POST', `/api/groups/${group.id}/join`);
+  await waitFor(async () => (await fetchGroup(cara, group.id)).discord.status === 'ready');
+  assert.equal(discord.state.joinRateLimits, 0);
+  assert.equal(warning('[discord] Rate limited on PUT'), '[discord] Rate limited on PUT /guilds/:id/members/:id (limit 5): waiting 50ms, then trying again.');
 });
