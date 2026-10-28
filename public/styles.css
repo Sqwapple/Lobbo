@@ -733,13 +733,22 @@ select option { background: var(--surface); color: var(--text); }
 
 /* ---- About ------------------------------------------------------------------- */
 
-/* The words come from public/about.html: boxes of headings, paragraphs and lists. */
-.about .panel { display: grid; gap: 12px; }
-.about .panel h2 { font: 700 15px/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; }
-.about .panel p, .about .panel li { max-width: 68ch; line-height: 1.6; }
-.about .panel ul, .about .panel ol { display: grid; gap: 6px; padding-left: 1.4em; }
+/* The words come from public/about.html. The intro reads as a lead, and each box's heading sits on
+   a colour band like a group card's, going violet, mint, sky, then round again. */
+.page.about { gap: 22px; }
+.about .page-head { gap: 16px; margin-bottom: 0; }
+.about .page-head h1 { font-size: clamp(44px, 7vw, 72px); }
+.about .page-head p { max-width: none; padding-left: 16px; border-left: 5px solid var(--go); font-size: 17px; line-height: 1.6; }
+.about .panel { --band: var(--hot); display: grid; gap: 12px; padding: 0 22px 22px; overflow: hidden; box-shadow: var(--lift); }
+.about .panel:nth-of-type(3n + 2) { --band: var(--go); }
+.about .panel:nth-of-type(3n) { --band: var(--sky); }
+.about .panel h2 { margin: 0 -22px 4px; padding: 13px 22px; border-bottom: 2px solid var(--edge); background: var(--zigzag), var(--band); color: #fff; font: 700 17px/1.2 var(--font-display); letter-spacing: 0.07em; text-transform: uppercase; text-shadow: var(--stroke); }
+.about .panel > :first-child:not(h2) { margin-top: 22px; }
+.about .panel p, .about .panel li { font-size: 16px; line-height: 1.65; }
+.about .panel ul, .about .panel ol { display: grid; gap: 6px; padding-left: 1.3em; }
 .about .panel ul { list-style: square; }
 .about .panel ol { list-style: decimal; }
+.about .panel li::marker { color: var(--band); }
 
 /* ---- Profiles ------------------------------------------------------------------- */
 
@@ -867,6 +876,10 @@ select option { background: var(--surface); color: var(--text); }
   .ghead-band { padding: 10px 12px; }
   .ghead-body { padding: 16px; }
   .panel { padding: 16px; }
+  .about .panel { padding: 0 16px 18px; }
+  .about .panel h2 { margin: 0 -16px 4px; padding: 11px 16px; font-size: 15px; }
+  .about .panel > :first-child:not(h2) { margin-top: 18px; }
+  .about .page-head p { padding-left: 12px; font-size: 16px; }
   .request { flex-wrap: wrap; }
   .request-actions { justify-content: flex-start; width: 100%; }
   .commend-list li { grid-template-columns: 28px minmax(0, 1fr) 70px 28px; }
