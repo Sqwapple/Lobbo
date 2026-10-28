@@ -22,6 +22,7 @@ const MAX_ACTIVE = 8;
 const MAX_PENDING = 30;
 const MAX_INVITES = 20;
 const INVITE_TTL = 2 * HOUR;
+const GUEST_TTL = 30 * DAY; // guests nobody has seen for this long are deleted
 const CHAT_HISTORY = 200;
 const RECENT_LIMIT = 30;
 const SEARCH_LIMIT = 20;
@@ -679,7 +680,7 @@ export function createGroups({ store, hub, auth }) {
     store.save();
 
     const label = REPORT_REASONS.find(([key]) => key === reason)[1];
-    modlog.postReport({ report: entry, reason: label, reporter: user, target, nameOf: (id) => users[id]?.gamertag || 'Player' });
+    modlog.postReport({ report: entry, reason: label, reporter: user, target, nameOf: (id) => users[id]?.gamertag || 'Unknown player' });
     // Admins with the site open get a heads-up too.
     for (const admin of Object.values(users)) {
       if (auth.isAdmin(admin)) {
@@ -911,6 +912,31 @@ export function createGroups({ store, hub, auth }) {
 
   // ---- Housekeeping --------------------------------------------------------------
 
+  // The whole database is saved every few seconds, so guests who are long gone are deleted. A guest
+  // can only get back in with their session, which runs out within 30 days of their last visit.
+  // Discord-linked players can always sign in again, banned players stay so the ban sticks, and
+  // anyone in an open group (member, join request or invite) is kept. Group chats, reports and the
+  // admin log keep what they left behind and show "Unknown player" for them.
+  function forgetIdleGuests(now) {
+    const busy = new Set();
+    for (const g of Object.values(groups)) if (!g.closedAt) for (const id of audienceOf(g)) busy.add(id);
+    const gone = new Set();
+    for (const user of Object.values(users)) {
+      // Sample players from a demo run are left to demo.js, which clears them on a normal start.
+      if (user.discord || user.banned || user.demo || busy.has(user.id)) continue;
+      if (now - (user.seenAt || user.createdAt) > GUEST_TTL) gone.add(user.id);
+    }
+    if (!gone.size) return;
+    for (const id of gone) delete users[id];
+    for (const user of Object.values(users)) {
+      if (user.recent?.some((entry) => gone.has(entry.id))) user.recent = user.recent.filter((entry) => !gone.has(entry.id));
+      if (user.blocked?.some((id) => gone.has(id))) user.blocked = user.blocked.filter((id) => !gone.has(id));
+    }
+    for (const [key, session] of Object.entries(store.data.sessions)) if (gone.has(session.userId)) delete store.data.sessions[key];
+    store.save();
+    console.log(`[guests] Deleted ${gone.size} guest${gone.size === 1 ? '' : 's'} nobody had seen for ${GUEST_TTL / DAY} days.`);
+  }
+
   function sweep() {
     const now = Date.now();
     for (const g of Object.values(groups)) {
@@ -941,6 +967,7 @@ export function createGroups({ store, hub, auth }) {
       const expired = pruneInvites(g);
       if (expired.length) publish(g, { dropped: expired });
     }
+    forgetIdleGuests(now);
     for (const [key, session] of Object.entries(store.data.sessions)) if (session.expiresAt < now) delete store.data.sessions[key];
     party.sweep(Object.values(groups));
   }
@@ -993,6 +1020,7 @@ export function createGroups({ store, hub, auth }) {
     boost,
     checkSupporter,
     cleanupDiscord,
+    sweep,
     stop: () => {
       clearInterval(sweeper);
       clearTimeout(firstCleanup);

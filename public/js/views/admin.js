@@ -152,14 +152,19 @@ function reportHtml(r) {
   return html`<li class="${cx('panel', 'areport', r.status === 'resolved' && 'is-resolved')}">
     <div class="areport-head">
       <span class="pill pill-report">${r.reason}</span>
-      <span class="muted small">${ago(r.at)} · reported by ${r.reporter ? html`<a href="/u/${r.reporter.id}">${r.reporter.gamertag}</a>` : 'a deleted player'}</span>
+      <span class="muted small">${ago(r.at)} · reported by ${r.reporter ? html`<a href="/u/${r.reporter.id}">${r.reporter.gamertag}</a>` : 'Unknown player'}</span>
     </div>
     ${t
       ? html`<div class="areport-who">${avatar(t, 'md')}<div>
           <span class="arow-title"><a href="/u/${t.id}"><strong>${t.gamertag}</strong></a>${t.banned ? html`<span class="pill pill-banned">Banned</span>` : ''}</span>
           <small class="muted">${t.discord ? `Discord @${t.discord.username}` : 'Guest'}${t.openReports > 1 ? ` · ${t.openReports} open reports` : ''}</small>
         </div></div>`
-      : ''}
+      : r.targetGone
+        ? html`<div class="areport-who">${avatar(null, 'md')}<div>
+            <span class="arow-title"><strong>Unknown player</strong></span>
+            <small class="muted">Guest account deleted after a long time away</small>
+          </div></div>`
+        : ''}
     ${r.group ? html`<p class="small">Group: <a href="/g/${r.group.id}">${r.group.game}: ${r.group.activity}</a>${r.group.active ? '' : html` <span class="muted">(ended)</span>`}</p>` : ''}
     ${r.details ? html`<blockquote class="areport-details">${r.details}</blockquote>` : html`<p class="muted small">No details given.</p>`}
     ${r.chat.length

@@ -298,7 +298,7 @@ function messageHtml(m, g) {
   }
   const person = g.people?.[m.userId];
   const mine = m.userId === state.me?.id;
-  const meta = html`<div class="msg-meta"><strong>${person?.gamertag || 'Player'}</strong>${person?.supporter ? supporterBadge() : ''}${m.userId === g.hostId ? icon('crown', 'icon-crown') : ''}<time>${clock(m.at)}</time></div>`;
+  const meta = html`<div class="msg-meta"><strong>${person?.gamertag || 'Unknown player'}</strong>${person?.supporter ? supporterBadge() : ''}${m.userId === g.hostId ? icon('crown', 'icon-crown') : ''}<time>${clock(m.at)}</time></div>`;
   if (m.kind === 'contact') {
     return html`<li class="${cx('msg', 'msg-contact', mine && 'msg-mine')}" data-id="${m.id}">
       ${avatar(person, 'sm')}
