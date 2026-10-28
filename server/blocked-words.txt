@@ -1,0 +1,56 @@
+# Lobbo's auto-mod list. Player names, bios, Discord usernames, group posts, join notes and chat
+# messages that contain any of these are turned away, with a message asking the player to change
+# it. Reports and admin notes aren't checked, so people can quote exactly what was said.
+#
+# One entry per line. Matching ignores capitals and accents, and sees through the usual tricks:
+# numbers or symbols in place of letters (n1gg3r), lookalike letters from other alphabets,
+# repeated letters, and dots, dashes or spaces between letters.
+#
+#   word     blocked anywhere, even inside other words, so it's caught in names like xXwordXx
+#   =word    blocked only as a word on its own (plurals too), so =coon blocks "coon" but not
+#            "raccoon". Short words belong here.
+#   !word    never blocked: innocent words that happen to contain a blocked one
+#
+# Changes go live once they're merged into main and Render has deployed them.
+
+# Blocked anywhere
+nigger
+nigga
+niglet
+nignog
+faggot
+tranny
+trannie
+chingchong
+
+# Blocked only as words on their own
+=niga
+=fag
+=dyke
+=kike
+=spic
+=chink
+=coon
+=gook
+=paki
+=jap
+=wog
+=gyppo
+=beaner
+=wetback
+=raghead
+=towelhead
+=zipperhead
+=redskin
+=shemale
+=retard
+=retarded
+=spaz
+
+# Never blocked
+!snigger
+!sniggers
+!sniggered
+!sniggering
+!niggard
+!niggardly

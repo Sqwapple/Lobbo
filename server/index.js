@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { startServer } from './app.js';
 import * as discord from './discord.js';
+import { blockList } from './automod.js';
 
 const app = await startServer();
 const d = config.discord;
@@ -16,6 +17,8 @@ if (d.botEnabled) {
 const saved = app.store.status();
 console.log(`  Saved data         ${!saved.remote ? 'this server’s disk only (set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to keep it through restarts)' : saved.ready ? 'Turso database, plus this server’s disk' : 'this server’s disk only, because Turso couldn’t be read (see the error above)'}`);
 console.log(`  Reports channel   ${config.reportsWebhook ? 'on (Discord webhook)' : 'off (set DISCORD_REPORTS_WEBHOOK to post reports to Discord)'}`);
+const blocked = blockList().entries.length;
+console.log(`  Auto-mod           ${blocked ? `on (${blocked} words in server/blocked-words.txt)` : 'off (server/blocked-words.txt is missing or empty)'}`);
 if (d.loginEnabled) {
   const admins = [
     d.botToken ? 'the Discord app’s owner' : '',

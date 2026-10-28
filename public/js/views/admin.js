@@ -209,6 +209,7 @@ function playerRowHtml(p) {
     p.groups ? `in ${plural(p.groups, 'group')}` : '',
     p.openReports ? plural(p.openReports, 'open report') : '',
     p.banned && p.banNote ? `banned for “${p.banNote}”` : '',
+    p.mutedUntil ? `muted by auto-mod until ${clock(p.mutedUntil)}${new Date(p.mutedUntil).toDateString() === new Date().toDateString() ? '' : ' tomorrow'}` : '',
   ].filter(Boolean).join(' · ');
   let action = '';
   if (!p.admin) {
@@ -219,7 +220,7 @@ function playerRowHtml(p) {
   return html`<li class="arow">
     ${presence(p)}
     <div class="arow-main">
-      <span class="arow-title"><a href="/u/${p.id}"><strong>${p.gamertag}</strong></a>${p.supporter ? supporterBadge() : ''}${p.verified ? verifiedBadge() : ''}${p.admin ? html`<span class="pill pill-host">Admin</span>` : ''}${p.banned ? html`<span class="pill pill-banned">Banned</span>` : ''}</span>
+      <span class="arow-title"><a href="/u/${p.id}"><strong>${p.gamertag}</strong></a>${p.supporter ? supporterBadge() : ''}${p.verified ? verifiedBadge() : ''}${p.admin ? html`<span class="pill pill-host">Admin</span>` : ''}${p.banned ? html`<span class="pill pill-banned">Banned</span>` : ''}${p.mutedUntil ? html`<span class="pill pill-banned">Muted</span>` : ''}</span>
       <small class="muted">${facts}</small>
     </div>
     ${action}

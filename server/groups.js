@@ -663,7 +663,7 @@ export function createGroups({ store, hub, auth }) {
   function report(user, body) {
     rateLimit(`report:${user.id}`, 10, HOUR);
     const reason = v.oneOf(body.reason, REPORT_KEYS, 'reason');
-    const details = v.text(body.details, { field: 'Details', max: 500, multiline: true });
+    const details = v.text(body.details, { field: 'Details', max: 500, multiline: true, moderated: false });
     const target = body.userId ? users[body.userId] : null;
     const g = body.groupId ? groups[body.groupId] : null;
     if (!target && !g) throw new HttpError(400, 'Choose a player or group to report.');
@@ -788,7 +788,7 @@ export function createGroups({ store, hub, auth }) {
   const searchKey = (text) => String(text).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
   function searchPlayers(viewer, query) {
-    const q = searchKey(v.text(query, { field: 'Search', max: 40 }));
+    const q = searchKey(v.text(query, { field: 'Search', max: 40, moderated: false }));
     if ([...q].length < 2) return [];
     const found = [];
     for (const user of Object.values(users)) {
