@@ -2,7 +2,7 @@
 import { config } from './config.js';
 import { HttpError, setCookie, redirect } from './lib/http.js';
 import { randomId, randomToken, hashToken, createSealer } from './lib/util.js';
-import { rateLimit } from './lib/ratelimit.js';
+import { rateLimit, withinLimit } from './lib/ratelimit.js';
 import * as v from './validate.js';
 import * as discord from './discord.js';
 import { PLATFORMS, REGIONS, LANGUAGES, INVITE_SETTINGS, keys } from './catalog.js';
@@ -17,10 +17,12 @@ const REGION_KEYS = keys(REGIONS);
 const LANGUAGE_KEYS = keys(LANGUAGES).filter((key) => key !== 'any');
 const INVITE_KEYS = keys(INVITE_SETTINGS);
 
-// Only allow redirects back into this site.
+// Only allow redirects back into this site: a plain path like /g/abc?tab=chat. Browsers skip tabs
+// and line breaks in addresses and read \ as /, so "/<tab>/evil.example" or "/\evil.example" would
+// lead to another site. Paths with spaces, control characters or non-ASCII characters go home instead.
 const safeNext = (value) => {
   const next = String(value || '/');
-  return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next.slice(0, 200) : '/';
+  return /^\/(?!\/)[!-~]{0,199}$/.test(next) && !next.includes('\\') ? next : '/';
 };
 
 // A first guess at where a new player plays, from the browser they signed up in.
@@ -132,6 +134,9 @@ export function createAuth(store) {
 
     if (ctx.query.get('error')) return fail('cancelled');
     if (!state || ctx.query.get('state') !== state || !ctx.query.get('code')) return fail('expired');
+    // Every sign-in asks Discord to swap the code for a token. A flood of failed swaps can get this
+    // server's address blocked by Discord for everyone, so one connection only gets so many tries.
+    if (!withinLimit(`discord-login:${ctx.ip}`, 20, 10 * 60_000)) return fail('limited');
 
     try {
       const token = await discord.exchangeCode(ctx.query.get('code'));

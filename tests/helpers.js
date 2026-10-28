@@ -145,6 +145,10 @@ export class Client {
     const waiters = new Set();
     let buffer = '';
     let cursor = 0;
+    let ended;
+    const closed = new Promise((resolve) => {
+      ended = resolve;
+    });
 
     (async () => {
       try {
@@ -164,10 +168,12 @@ export class Client {
       } catch {
         // aborted
       }
+      ended();
     })();
 
     return {
       received,
+      closed, // settles when the server ends the stream (or it's closed here)
       next(predicate, timeout = 3000) {
         return new Promise((resolve, reject) => {
           let timer = null;

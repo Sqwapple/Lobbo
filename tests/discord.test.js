@@ -77,6 +77,38 @@ test('sign-in rejects a forged OAuth state', async () => {
   assert.equal(client.cookies.has('sid'), false);
 });
 
+test('after sign-in, players only ever land back on this site', async () => {
+  const landing = async (next) => {
+    const client = app.client();
+    await client.get(`/auth/discord?next=${encodeURIComponent(next)}`);
+    return (await client.get('/auth/discord/callback?code=alice&state=forged')).headers.get('location');
+  };
+  // Browsers drop tabs and line breaks from addresses and read \ as /, so each of these would leave the site.
+  for (const next of ['/\t/evil.example', '/\n/evil.example', '/\\evil.example', '/\\/evil.example', '//evil.example', 'https://evil.example', '/ /evil.example']) {
+    assert.equal(await landing(next), '/?auth=expired', JSON.stringify(next));
+  }
+  assert.equal(await landing('/g/abc123?tab=chat'), '/g/abc123?tab=chat&auth=expired');
+});
+
+test('one connection only gets so many sign-in tries, so it can’t get the server blocked by Discord', async () => {
+  const { config } = await import('../server/config.js');
+  const tokenCalls = () => discord.calls.filter((call) => call.route === '/oauth2/token').length;
+  const attempt = async () => {
+    const client = app.client();
+    const start = new URL((await client.get('/auth/discord')).headers.get('location'));
+    return (await client.get(`/auth/discord/callback?code=nobody&state=${start.searchParams.get('state')}`)).headers.get('location');
+  };
+  const before = tokenCalls();
+  config.rateLimits = true;
+  try {
+    for (let i = 0; i < 20; i++) assert.equal(await attempt(), '/?auth=failed');
+    assert.equal(await attempt(), '/?auth=limited');
+  } finally {
+    config.rateLimits = false;
+  }
+  assert.equal(tokenCalls() - before, 20, 'the 21st try never reached Discord');
+});
+
 test('a full group gets a private Discord channel with the whole squad in it', async () => {
   const alice = await signInWithDiscord('alice', 'AliceGT');
   const bob = await signInWithDiscord('bob', 'BobGT');

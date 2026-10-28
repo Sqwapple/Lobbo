@@ -92,8 +92,12 @@ test('admins can close any group and ban or unban players, and it’s all logged
   await posted('Closed the group');
 
   assert.equal((await owner.post(`/api/admin/users/${owner.me.id}/ban`)).status, 400, 'no banning yourself');
+  const trollTab = await troll.events();
+  await trollTab.next((e) => e.event === 'snapshot');
   await owner.ok('POST', `/api/admin/users/${troll.me.id}/ban`, { note: 'Spam' });
   assert.equal((await troll.get('/api/bootstrap')).data.me, null, 'banned players are signed out');
+  const tab = await Promise.race([trollTab.closed.then(() => 'cut off'), new Promise((resolve) => setTimeout(resolve, 3000, 'still open'))]);
+  assert.equal(tab, 'cut off', 'tabs they already had open stop getting live updates');
   const [found] = (await owner.ok('GET', '/api/admin/users?q=trollface')).users;
   assert.equal(found.banned, true);
   assert.equal(found.banNote, 'Spam');
@@ -130,4 +134,33 @@ test('the overview shows live numbers, Discord health and recent warnings', asyn
   await owner.ok('POST', '/api/admin/webhook/test');
   await posted('Reports channel connected');
   assert.equal((await owner.ok('GET', '/api/admin/overview')).discord.reportsChannel.last.ok, true);
+});
+
+test('banning a made-up ID like __proto__ does nothing, instead of banning everyone', async () => {
+  for (const id of ['__proto__', 'constructor']) {
+    assert.equal((await owner.post(`/api/admin/users/${id}/ban`, { note: 'Oops' })).status, 404, id);
+    assert.equal((await owner.post(`/api/admin/groups/${id}/close`)).status, 404, id);
+  }
+  assert.equal({}.banned, undefined, 'nothing leaked onto every object');
+  assert.equal((await owner.get('/api/bootstrap')).data.me?.admin, true, 'everyone can still sign in');
+});
+
+test('a flood of posts can’t pile up endlessly waiting for the reports channel', async () => {
+  const modlog = await import('../server/modlog.js');
+  const admin = { gamertag: 'AdminAlice' };
+  let release;
+  discord.state.holdWebhooks = new Promise((resolve) => {
+    release = resolve;
+  });
+  const posts = [];
+  try {
+    for (let i = 0; i < 31; i++) posts.push(modlog.postTest(admin));
+    const skipped = await Promise.race([posts[30], new Promise((resolve) => setTimeout(resolve, 2000, 'still waiting'))]);
+    assert.equal(skipped, false, 'past 30 waiting, new posts are skipped straight away');
+    assert.equal(modlog.status().last.skipped, true);
+  } finally {
+    discord.state.holdWebhooks = null;
+    release();
+  }
+  assert.ok((await Promise.all(posts.slice(0, 30))).every(Boolean), 'everything already waiting still goes out');
 });

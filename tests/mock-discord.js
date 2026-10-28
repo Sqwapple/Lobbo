@@ -34,6 +34,7 @@ export async function startMockDiscord() {
     failChannels: null,
     webhooks: [], // what was posted to the reports webhook
     failWebhook: null,
+    holdWebhooks: null, // a promise: webhook posts wait for it, like a very slow Discord
     blocked: false, // Cloudflare turning this server's IP address away (a plain-text 429)
     tokenRateLimits: 0, // how many short, normal rate limits the token endpoint gives before answering
     ownerId: USERS.alice.id, // whoever owns the Discord app
@@ -103,6 +104,7 @@ export async function startMockDiscord() {
 
     // A channel webhook: whoever has the URL can post, so there's no auth header.
     if (req.method === 'POST' && /^\/api\/webhooks\/\d+\/[\w-]+$/.test(route)) {
+      if (state.holdWebhooks) await state.holdWebhooks;
       if (state.failWebhook) return send(state.failWebhook.status, state.failWebhook.body);
       state.webhooks.push(json);
       return send(204);

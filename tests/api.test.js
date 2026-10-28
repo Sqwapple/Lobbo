@@ -276,6 +276,7 @@ test('pages get link previews, and static files are served safely', async () => 
   const home = await app.client().get('/');
   assert.match(home.headers.get('content-security-policy'), /script-src 'self'/);
   assert.equal(home.headers.get('x-frame-options'), 'DENY');
+  assert.equal(home.headers.get('strict-transport-security'), null, 'only sent when the site is on HTTPS');
   assert.equal((await app.client().get('/js/main.js')).status, 200);
   assert.equal((await app.client().get('/styles.css')).headers.get('content-type'), 'text/css; charset=utf-8');
   assert.equal((await app.client().get('/..%2fpackage.json')).status, 404);
