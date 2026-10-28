@@ -248,8 +248,8 @@ export function adminView(main, _params, query) {
   setTitle('Admin');
   if (!state.me?.admin) {
     main.innerHTML = String(html`<section class="page narrow"><div class="panel center-panel">
-      <h1>Admins only</h1>
-      <p class="muted">${state.me ? 'This account isn’t an admin.' : 'Sign in with Discord, using the account that owns the Discord app.'}</p>
+      <h1>Error: Restricted</h1>
+      <p class="muted">${state.me ? 'This account isn’t an admin.' : 'Invalid discord account'}</p>
       ${state.me ? html`<a class="btn" href="/">Back to the board</a>` : html`<button type="button" class="btn btn-primary" data-action="sign-in">Sign in</button>`}
     </div></section>`);
     return null;
