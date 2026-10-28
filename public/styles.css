@@ -731,6 +731,16 @@ select option { background: var(--surface); color: var(--text); }
 .invite-search { margin-bottom: 2px; }
 .invite-list { max-height: min(50vh, 420px); padding-right: 2px; overflow-y: auto; }
 
+/* ---- About ------------------------------------------------------------------- */
+
+/* The words come from public/about.html: boxes of headings, paragraphs and lists. */
+.about .panel { display: grid; gap: 12px; }
+.about .panel h2 { font: 700 15px/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; }
+.about .panel p, .about .panel li { max-width: 68ch; line-height: 1.6; }
+.about .panel ul, .about .panel ol { display: grid; gap: 6px; padding-left: 1.4em; }
+.about .panel ul { list-style: square; }
+.about .panel ol { list-style: decimal; }
+
 /* ---- Profiles ------------------------------------------------------------------- */
 
 .profile-card { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; }
@@ -830,7 +840,7 @@ select option { background: var(--surface); color: var(--text); }
     left: 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 4px;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     border-top: 2px solid var(--edge);

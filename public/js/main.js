@@ -17,6 +17,7 @@ import { createView } from './views/create.js';
 import { profileView } from './views/profile.js';
 import { userView } from './views/user.js';
 import { playersView } from './views/players.js';
+import { aboutView } from './views/about.js';
 import { adminView } from './views/admin.js';
 
 setRoutes([
@@ -24,6 +25,7 @@ setRoutes([
   { pattern: /^\/g\/([A-Za-z0-9]+)\/?$/, view: groupView },
   { pattern: /^\/create\/?$/, view: createView },
   { pattern: /^\/players\/?$/, view: playersView },
+  { pattern: /^\/about\/?$/, view: aboutView },
   { pattern: /^\/profile\/?$/, view: profileView },
   { pattern: /^\/u\/([A-Za-z0-9-]+)\/?$/, view: userView },
   { pattern: /^\/admin\/?$/, view: adminView },
@@ -69,6 +71,7 @@ function headerHtml() {
     <nav class="nav" aria-label="Main">
       <a class="${cx('nav-link', (path === '/' || path.startsWith('/g/')) && 'is-active')}" href="/" data-fk="nav-browse">Groups</a>
       <a class="${cx('nav-link', (path === '/players' || path.startsWith('/u/')) && 'is-active')}" href="/players" data-fk="nav-players">Players</a>
+      <a class="${cx('nav-link', path === '/about' && 'is-active')}" href="/about" data-fk="nav-about">About</a>
     </nav>
     <div class="header-actions">
       <span class="live" id="live-count" title="People with ${appName()} open right now"><span class="dot-live" aria-hidden="true"></span>${state.stats.online} online</span>
@@ -96,6 +99,7 @@ function tabbarHtml() {
     html`<a class="${cx('tab', on && 'is-active', href === '/create' && 'tab-post')}" href="${href}" ${on ? html`aria-current="page"` : ''}>${icon(name)}${text}${extra}</a>`;
   return html`${tab('/', 'grid', 'Groups', path === '/' || path.startsWith('/g/'))}
     ${tab('/players', 'users', 'Players', path === '/players' || path.startsWith('/u/'))}
+    ${tab('/about', 'info', 'About', path === '/about')}
     ${tab('/create', 'plus', 'Post', path === '/create')}
     ${me
       ? tab('/profile', 'user', 'You', path === '/profile')
