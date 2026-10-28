@@ -88,6 +88,15 @@ Limits to know about:
 
 **Free plan or Starter.** The Blueprint starts on the free plan. It sleeps after 15 minutes without visitors, and the next visitor waits up to a minute. Its disk isn't kept either, so it forgets accounts and groups whenever it sleeps or redeploys; people just sign in with Discord again. Lobbo keeps it awake while anyone has the site open, and removes Discord channels left over from a reset after a few hours. For always-on with saved data, switch to **Starter** with a disk (about $7.25/month) by following the comments at the top of `render.yaml`.
 
+**Keeping data on the free plan.** Lobbo can keep a copy of everything in a free [Turso](https://turso.tech) database, so accounts, sign-ins, groups and reports survive sleeps and redeploys. It costs nothing and needs no card.
+
+1. Sign up at turso.tech and create a database in a European location.
+2. Copy the database URL (it starts with `libsql://`) and create a token for the database.
+3. In Render's **Environment** tab, add them as `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
+4. Keep `SESSION_SECRET` as it is, because saved sign-ins are locked with it.
+
+Lobbo writes at most once every 5 seconds, and only when something changed, so it stays far inside the free plan. On startup it loads the database copy. If the database can't be reached, Lobbo runs from the server's disk and doesn't save to the database until the next restart, so it never writes over good data with an empty board. Turso puts a database to sleep after 10 days with no use; wake it from the Turso dashboard or CLI before starting Lobbo again.
+
 **Custom domain.** Add the domain in Render (Settings → Custom Domains) and point your DNS at it. Then do two more things:
 
 1. Set `PUBLIC_URL` to the domain, for example `https://lobbo.online`, in the service's **Environment** tab.
